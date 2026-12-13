@@ -1,0 +1,112 @@
+<!doctype html>
+<!--
+  edesk desk · index.html
+  按 DESIGN.md（视觉合同）+ MOTION.md（动效合同）重写的全新前端。
+  不依赖旧 web/js、web/css；服务在 /desk/index.html（静态 catch-all 路由，后端零改动）。
+  无 importmap（视图用相对导入的 ES 模块，保持 STATIC_CSP 纯净）。
+-->
+<!-- 首屏视图＝桌面：2026-12-05 用户口径「开屏动画都删掉，不要登录，开机即用」。
+     登录屏（黑底 + 居中 η + username/password）整族退役，进场第一屏就是桌面；
+     没有会话时后端就地铸一条本机管理员会话（api/middleware.py::_implicit_session）。
+     data-view 先钉 app，是为了首帧不闪登录层的黑底——main.js 进桌面时再写一遍同值。 -->
+<html lang="zh-Hans" data-view="app" data-viewport="wide" data-input="pointer" data-orientation="portrait">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- 不写 meta color-scheme=dark（2026-09-26 批注「日志黑条」病根）：meta 会把
+       浏览器原生控件（输入历史/自动填充下拉、滚动条）钉成深色主题，透明输入框
+       一敲字就浮一条黑底候选条。主题由 CSS 按视图分层：html[data-view="app"]
+       color-scheme: dark（2026-12-13 起整屏 Tokyo Night 深色）与控件观感同向。
+       登录屏那档全局 dark 随 2026-12-05 免登录一起退役，原生件不再被 meta 钉色。 -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1a1b26">
+  <!-- PWA 清单：Edge/Chrome「应用模式」安装后没有浏览器导航栏，桌面壳更纯粹 -->
+  <link rel="manifest" href="./manifest.json">
+  <!-- rel=icon：不写这行，浏览器每次开页都会自己去 /favicon.ico 空手要一张图，
+       控制台永远躺着一条 404（2026-11-15 CDP Network 抓出来的唯一页外请求）。
+       2026-11-27 换成自绘 η 主图标；2026-12-12 用户口径「标签页图标就用顶部栏
+       左上角那枚」→ 换成 epsilon 标（assets/epsilon.svg，就是岛标吃的那张）的
+       小尺寸取样版：透明底、crispEdges 像素、原五档蓝、无字无底。
+       三份产物由 scripts/gen_favicon.py 生成，别手改；SVG 给 Chrome/Edge/Firefox，
+       两张 PNG 给不认 SVG favicon 的 Safari（含 iOS）与 16px 那一档。
+       链接是新文件名，浏览器缓存里没有旧值，因此不必再加 ?v= 这类 cache-buster。 -->
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="./assets/favicon-16.png">
+  <title>EPSILON</title>
+
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/desktop.css">
+  <!-- 滚动带（2026-11-14 §5/§6 推倒重建）：本册以更高特异度覆盖 desktop.css 的
+       .window 自由定位一族，故必须排在它之后；desktop.css 本次不许动。 -->
+  <link rel="stylesheet" href="./css/scroll_band.css">
+  <!-- 鸟瞰（规格 §6 + 2026-11-15 派发件）：只登记 .overview__ 一族，
+       压暗层与卡片全在这册里，带子那侧一个字没动。 -->
+  <link rel="stylesheet" href="./css/overview.css">
+  <!-- splash.css 一族随开屏动画整体退役（2026-11-27 用户口径「全都删掉」）。 -->
+  <link rel="stylesheet" href="./css/island.css">
+  <link rel="stylesheet" href="./css/term-tabs.css">
+  <!-- 完整形态终端的外壳（批 F1 起，2026-11-21 收成一栏：左 Sessions + 中央舞台）。 -->
+  <link rel="stylesheet" href="./css/term-full.css">
+  <!-- 抽屉两块面板的册（files-panel.css / git-panel.css）与 Files／Git 两族样式
+       （files-ui.css / git-ui.css）随组件一起退役（2026-11-21 用户口径「做减法」）。 -->
+  <!-- 功能性终端外壳（批 F5，双形态之「某个应用的外壳」）：只登记 .funterm* 一族，
+       屏幕那一格仍吃 term-tabs/ely-settings 的既有观感，不在此册内。 -->
+  <!-- ELY 观感（E 包）：本文件由 scripts/gen_ely_themes.py 从 vendored 上游主题文件生成，
+       不许手改；没挂 data-ely-theme 属性时它一条规则都不生效，现有色板照旧。 -->
+  <link rel="stylesheet" href="./css/ely-theme.css">
+  <!-- 主题包（E 包 item 4）：同样不许手改，由 scripts/gen_theme_package.py 从
+       assets/themes/<id>/theme.json 生成，一份 JSON 同时喂 CSS 变量 / xterm.js / code-server / 壁纸。
+       必须排在 ely-theme.css 之后：它用 html[data-ely-theme=…] 的更高特异度覆盖基色，
+       并把包里的壁纸与字体（Monocraft + Sarasa Mono SC 回退）挂上；没有同名包时一条规则都不生效。 -->
+  <link rel="stylesheet" href="./css/theme-package.css">
+</head>
+<body>
+  <main class="app">
+    <!-- 桌面壳挂载点（P1）：
+         顶栏/桌面表/Dock 由 js/desktop.js 填充；island 是固定件。
+         2026-12-05 免登录：原先这里前面的 #login-view 一节（黑底 + η + 两框）随
+         js/login.js 一起删除，显隐不再需要 hidden——html[data-view="app"] 就是
+         layout.css 里唯一的视图开关，壁纸层因此能从第一帧起就在纸上。 -->
+    <section id="shell-view" class="desk" aria-label="桌面">
+      <!-- 壁纸层（2026-11-14 用户批复「我给你一个壁纸，把它替换掉」；同日再批复
+           「想想还是换掉」；2026-11-15 用户点名「先以 background/cozy_study_hour.gif
+           这个为背景」→ 素材换成 assets/wallpaper-cozy-study.gif：900×570 动图像素画。
+           2026-11-29 用户发来火箭发射图换底（原图 5120×2880）：入库时重编码成
+           2560×1440，比例没变，仍是 16:9，所以常见屏与掌机都零裁切。
+
+           2026-12-13 用户确认「主题绑定」：Tokyo Night 默认壁纸改回这张火箭照片。
+           theme.json 的 wallpaper.style = "photo"、file = "wallpaper-liftoff-dusk.webp"；
+           生成器只为 pixel-night-skyline 画 SVG，photo 不生成第二层 —— 这张
+           <img> 就是唯一生效的壁纸路径，cover/居中由 desktop.css 负责，
+           image-rendering 保持 auto。旧的 wallpaper-tokyo-night.svg 留在 assets
+           里存档，不再被默认主题引用。
+
+           静态声明在此，是为了图片随文档一起开始解码，进桌面不闪纸底。
+           desktop.js 装配时把它留在 .desk 的底、桌面表之前（见 host.replaceChildren）。
+           它是 .desk__surface 的兄弟而非子孙——规格说明 v1.0 第六章要求 Overview 里
+           「桌面壁纸留在其后且不动」，桌面表将来被 transform 也只带走窗口与图标层。
+           纯装饰：alt 空 + aria-hidden，读数器不念；铺法/裁切/z 序全在 desktop.css。 -->
+      <div id="desk-wall" class="desk__wall" aria-hidden="true">
+        <img class="desk__wall-img" src="./assets/wallpaper-liftoff-dusk.webp"
+             alt="" decoding="async" draggable="false">
+      </div>
+    </section>
+
+    <!-- 胶囊岛：桌面右上角（island.css fixed 挂载）。
+         缺省 hidden：首帧不许露脸（2026-09-26 用户批注「刷新时
+         右上角闪出登录那个 bar 很难看」），main.js 进桌面时揭开。 -->
+    <div id="island-root" hidden></div>
+  </main>
+
+  <noscript>
+    <p class="noscript-note">
+      eDesk 需要 JavaScript 才能运行 — 请在浏览器中启用脚本后刷新。
+    </p>
+  </noscript>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

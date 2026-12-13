@@ -1,0 +1,1370 @@
+/* ============================================================================
+   edesk desk · island.css — 胶囊岛（Island），实现设计文档 §2
+   （F2 首次落地）。iPhone 状态栏形态：平时最小化胶囊，交互时膨胀。
+
+   纪律（Omarchy 采纳清单，设计文档 §5.2）：
+   - 两级局部变量（语义 --island-* → 主题 --t-*），e-ink 主题将来一键换层；
+   - 层级用 1px 亮环（box-shadow spread 0 blur），禁 blur 阴影——墨水屏低灰阶下 blur
+     会糊成脏块。2026-11-27 起常态胶囊与 hover 一律无环，环只剩展开面板那一圈
+     （顶部状态栏交互规格第二章「纯黑无边框」+ 第九章⑥「Idle 与 Panel 分开定义」）；
+   - 圆角二元论：收起=全圆角胶囊，展开面板=20px 圆角矩形，列表内容=直角；
+   - 形变 180ms cubic-bezier(0.32,0.72,0,1)（tokens --dur-island/--ease-island），
+     hover 不展开（防误触），只给 tooltip；
+   - Load-S 色板允许在本组件局部变量出现（红线 8 裁决：不迁进全局 token）。
+   ========================================================================== */
+
+/* ---- 岛上数字的两枚字体 ------------------------------------------------
+   BOXING（Tano Veron，BeFonts 免费商用；2026-11-28 用户「我想使用这个字体」+
+   「这个只单独应用在时钟和日历」）：子集只有 `0-9`、`:`、空格 12 个码位，
+   授权原文与「镜像站 README 写商用需捐赠」那处矛盾都记在
+   ../assets/fonts/BOXING-LICENSE.txt 里，不在注释里复述。
+   它只喂两处——条上时钟 .island__clock 与日历下拉 .island__cal 的数字。
+   Chakra Petch（编号 5 选定，OFL 全文在 ../assets/fonts/ChakraPetch-LICENSE.txt）
+   退居其后，只接 BOXING 子集里没有的拉丁字母；两枚都**不含中文字形**，
+   所以 .island__cal-title 的「年/月」与 .island__cal-wd 的「日一二三四五六」
+   按字体栈回退走系统字——回退由字形覆盖决定，不是漏配。 */
+@font-face {
+  font-family: "BOXING";
+  src: url('../assets/fonts/boxing-400.woff2') format('woff2');
+  font-weight: 400; font-style: normal; font-display: block;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  src: url('../assets/fonts/chakra-petch-400.woff2') format('woff2');
+  font-weight: 400; font-style: normal; font-display: block;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  src: url('../assets/fonts/chakra-petch-700.woff2') format('woff2');
+  font-weight: 700; font-style: normal; font-display: block;
+}
+
+.island {
+  /* 主题层 */
+  --t-island-bg: var(--c-ink);      /* 暗语境：岛体 = 墨色反白 */
+  --t-island-fg: var(--c-bg);
+  --t-island-mid: rgba(26, 27, 38, 0.55);   /* fg 之上的次级字色 */
+  --t-island-ring-up: rgba(255, 255, 255, 0.13);   /* 只有展开面板用（常态胶囊无环） */
+  --t-hotspot: #E95420;             /* 热点配网：橙色呼吸点/横幅 */
+  --t-danger: #b3261e;              /* 关机红色警示边（设计文档 §2.3 明文要求） */
+  /* 语义层 */
+  --island-bg: var(--t-island-bg);
+  --island-fg: var(--t-island-fg);
+  --island-muted: var(--t-island-mid);
+
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  z-index: 15; /* 高于一切视图与固定件，低于对话框（modal z 20） */
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+}
+/* 系统浅色偏好下的兜底（登录页已退役）：岛体仍走夜色底 + 亮字 */
+@media (prefers-color-scheme: light) {
+  .island {
+    --t-island-bg: var(--c-bg);
+    --t-island-fg: var(--c-ink);
+    --t-island-mid: rgba(192, 202, 245, 0.55);
+  }
+}
+
+/* ---- 收起态：高 36px 椭圆胶囊，宽随内容 ≤260px（compact 档 44px）------- */
+.island__pill {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 2.25rem;              /* 36px，设计文档 §2.1 */
+  max-width: 16.25rem;          /* 260px */
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  background: var(--island-bg);
+  color: var(--island-fg);
+  border-radius: 999px;         /* 胶囊：两端全圆角 */
+  /* 常态无描边：顶部状态栏规格第二章「纯黑背景与终端融合、无额外边框」，
+     用户 2026-11-27 又点名「描边也不要了」。层级改由展开面板那一圈亮环单独承担
+     （同规格第九章⑥：Idle 与 Panel 分开定义，不许一刀切）。 */
+}
+@media (max-width: 39.9375rem), (max-height: 25rem) {
+  .island__pill { height: var(--hit-sm); } /* compact 档 44px，电源钮单独 ≥48 触控 */
+}
+.island[data-open="true"] .island__pill { display: none; }
+
+/* 状态槽：指示集成一体、互不重叠；能力缺失 → JS 直接不挂载该槽（岛宽自适应） */
+.island__slot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  color: var(--island-fg);
+  letter-spacing: var(--ls-label);
+  white-space: nowrap;
+  /* 全族去浏览器默认外壳（2026-11-29 真页量出）：右簇那几槽只有资源是 <button>
+     （island.js:151），WiFi/供电是 span，所以同一排里它会带上一块 UA 的浅灰底
+     （getComputedStyle = rgb(240,240,240)）和一圈边框，压在纯黑条上就是一块白斑；
+     font 也得继承，否则按钮里的字走浏览器默认字族，跟同排的 span 读数不是一套。 */
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+}
+.island__slot[hidden] { display: none; }
+.island__glyph { font-weight: var(--fw-semibold); }
+/* 行内文字旁的图标（面板小标题/热点行）：随字走基线 */
+.island__section-title .lucide,
+.island__row .lucide {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.125em;
+}
+/* 槽位图标（lucide）：尺寸定死在胶囊档位；灰显=无链路/未开启 */
+.island__slot .lucide { width: 1.125rem; height: 1.125rem; }
+.island__slot[data-state="off"] .lucide,
+.island__slot[data-state="off"] .island__glyph { opacity: 0.45; }
+.island__slot[data-state="pending"] .lucide,
+.island__slot[data-state="pending"] .island__glyph { opacity: 0.7; }
+/* 蓝牙槽：批卅Δ 2026-10-04 随蓝牙功能整体下线撤除（island.js 槽位同撤） */
+/* 热点配网模式：橙色呼吸点（内容承载状态，非装饰动效） */
+.island__ap-dot {
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 999px;
+  background: var(--t-hotspot);
+  animation: island-breathe 2s var(--ease-inout) infinite;
+}
+@keyframes island-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+/* 电源钮与状态槽的细分隔线（1px fg 30%）+ 唯一实体按钮位 */
+.island__divider {
+  width: 1px;
+  align-self: stretch;
+  margin: var(--sp-2) 0;
+  background: color-mix(in srgb, var(--island-fg) 30%, transparent);
+}
+/* 鸟瞰钮与电源钮同规格（2026-11-15 派发件「入口一级直达：岛上一个按钮」）：
+   共用这一段几何，色与圆角不另立一份，改了电源钮那颗不会漏掉这边。 */
+.island__power-btn,
+.island__ov-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit-min);   /* 48px 触控（胶囊内视觉 28px，命中区不变） */
+  height: 100%;
+  background: none;
+  border: none;
+  border-radius: 999px;
+  color: var(--island-fg);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.island__power-btn .lucide,
+.island__ov-btn .lucide { width: 1.25rem; height: 1.25rem; }
+.island__ov-btn[hidden] { display: none; }
+/* 「模式亮着」的真值旗子在 html[data-ov] 上（overview.js 钉），
+   按钮自己不存状态 ⇒ 岛与鸟瞰不会各说各话。 */
+html[data-ov="on"] .island__ov-btn { background: color-mix(in srgb, var(--island-fg) 22%, transparent); }
+@media (hover: hover) {
+  /* hover 不展开（防误触），也不亮环（常态无描边），只提亮电源钮 */
+  .island__power-btn:hover,
+  .island__ov-btn:hover { background: color-mix(in srgb, var(--island-fg) 12%, transparent); }
+}
+
+/* ---- 展开态：320×auto 圆角矩形，锚定胶囊右端向下生长 -------------------- */
+.island__panel {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 20rem;               /* 320px */
+  max-width: calc(100vw - 24px - env(safe-area-inset-right));
+  max-height: calc(100svh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  padding: var(--sp-4);
+  background: var(--island-bg);
+  color: var(--island-fg);
+  border-radius: 1.25rem;     /* 20px，设计文档 §2.1 */
+  box-shadow: 0 0 0 1px var(--t-island-ring-up);
+  transform-origin: top right;   /* 锚右端生长 */
+  transform: scale(0.7);
+  opacity: 0;
+}
+.island[data-open="true"] .island__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+/* 形变动画：180ms 快出慢收（island-spring，MOTION.md 唯一曲线豁免） */
+.island[data-open="true"] .island__panel {
+  animation: island-grow var(--dur-island) var(--ease-island) forwards;
+}
+.island[data-closing="true"] .island__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  animation: island-shrink var(--dur-island) var(--ease-island) forwards;
+}
+@keyframes island-grow {
+  from { transform: scale(0.7); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+@keyframes island-shrink {
+  from { transform: scale(1);   opacity: 1; }
+  to   { transform: scale(0.7); opacity: 0; }
+}
+
+/* 展开期背景遮罩：8% 实色，禁 blur；点遮罩/Esc/再点电源钮 → 收起 */
+.island__scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: rgba(192, 202, 245, 0.08);
+}
+.island:not([data-open="true"]):not([data-power="true"]) .island__scrim { display: none; }
+
+/* ---- 面板内部：电源三项 / Wi-Fi 开关与二级列表 / 供电行 ----------------- */
+.island__section-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--text-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  color: var(--island-fg);
+  margin: 0;
+}
+.island__rule {
+  border: none;
+  border-top: 1px solid color-mix(in srgb, var(--island-fg) 25%, transparent);
+  margin: var(--sp-1) 0;
+}
+/* 登录面板分区包装（热点+已保存 / 电源三项）：显式登记现状=普通块 */
+.island__netsec,
+.island__powersec { display: block; }
+.island__action {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--hit-sm);   /* 44px 触控 */
+  padding: var(--sp-2) var(--sp-2);
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+  color: var(--island-fg);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.island__action:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (hover: hover) {
+  .island__action:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--island-fg) 10%, transparent);
+  }
+}
+/* 关机 = 危险项：红色警示边（局部豁免，见文件头纪律）+ 双线下划线语义 */
+.island__action--danger {
+  border-left-color: var(--t-danger);
+}
+.island__action--danger .island__action-label { font-weight: var(--fw-semibold); }
+
+/* 行内开关（Wi-Fi/蓝牙占位）：文本态 [on]/[off] 方块 */
+.island__switch {
+  min-width: 3.5em;
+  text-align: center;
+  border: 1px solid color-mix(in srgb, var(--island-fg) 40%, transparent);
+  border-radius: 999px;
+  padding: 2px var(--sp-2);
+  background: none;
+  color: var(--island-fg);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.island__switch[aria-pressed="true"] {
+  background: var(--island-fg);
+  color: var(--island-bg);
+}
+.island__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: var(--hit-sm);
+  font-size: var(--text-sm);
+}
+/* 批十八同款事故配对（见 components.css .files__mkdir[hidden] 注）：
+   display:flex 压死 UA 的 [hidden]——热点行（island.js hotspotRow）常驻显形。 */
+.island__row[hidden] { display: none; }
+
+/* Wi-Fi 二级列表（保存的网络，按 priority 排序）：直角内容行 */
+.island__netlist {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.island__netrow {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--hit-sm);
+  border-bottom: 1px solid color-mix(in srgb, var(--island-fg) 15%, transparent);
+  font-size: var(--text-sm);
+}
+.island__netrow:last-child { border-bottom: none; }
+.island__netname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.island__netrow[data-current="true"] .island__netname { font-weight: var(--fw-semibold); }
+.island__netprio { color: var(--island-muted); font-size: var(--text-xs); }
+.island__linkbtn {
+  background: none;
+  border: none;
+  color: var(--island-fg);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  cursor: pointer;
+  padding: var(--sp-1) var(--sp-2);
+  min-height: var(--hit-sm);
+  min-width: var(--hit-sm);
+}
+.island__linkbtn[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+/* 配网模式横幅：固定在展开面板顶部 */
+.island__ap-banner {
+  font-size: var(--text-xs);
+  line-height: var(--lh-tight);
+  color: var(--island-fg);
+  background: var(--t-hotspot);
+  border-radius: 0.5rem;
+  padding: var(--sp-2) var(--sp-3);
+}
+.island__ap-banner[hidden] { display: none; }
+
+/* 供电脚注行：⌁ 供电：62% · 电源已连接 */
+.island__power-foot {
+  font-size: var(--text-xs);
+  color: var(--island-muted);
+  letter-spacing: var(--ls-normal);
+}
+
+/* 登录锁定倒计时条（设计文档 §3）：岛下方细条，authz 信息不弹模态 */
+.island__lockout {
+  margin-top: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-xs);
+  color: var(--island-fg);
+}
+.island__lockout[hidden] { display: none; }
+.island__lockout-bar {
+  height: 3px;
+  background: color-mix(in srgb, var(--island-fg) 25%, transparent);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.island__lockout-bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--t-danger);
+  transition: width 1s linear; /* 倒计时 = 1Hz 步进进度，MOTION 进度条豁免 */
+}
+
+/* D-pad 导航（§2.4 compact 档）：焦点走全局银白 :focus-visible 环，跟形不削角 */
+.island :focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* Goodbye 终态：电源指令已发出，整岛淡出（boot-art 资产的反向帧语义） */
+.island[data-goodbye="true"] {
+  opacity: 0.35;
+  pointer-events: none;
+  transition: opacity var(--dur-value) var(--ease-out);
+}
+
+/* ==========================================================================
+   S Bar 形态（桌面 P3 定稿，2026-09-25 用户批注「悬停即拉伸、不要生硬」）：
+   整条宽栏与右上角岛合并 —— 居中悬浮的单颗玻璃胶囊，收束态常驻显示
+   （等宽时钟 · Wi-Fi/供电槽 · ≤4 任务徽标 · 电源钮）。展开**不再是挂面板**：
+   悬停胶囊 → 整颗原地横向拉伸一点（长出日期，不要过长；点按留作触屏备胎）；
+   悬停 ⏻ → 电源段单独向右拉长（圆角胶囊列表横排：关机/重启/休眠，
+   文字左对齐、小一档）；离岛 400ms 宽限全收；供电不单独占块
+   （电池槽充电符号 + 百分比即充电态；brand 显示已按用户批注撤除）。
+   材质走桌面玻璃层（alpha .28 档 = --sbar-bg），动效走 sbar 档
+   （320ms 展 / 250ms 收，cubic-bezier(0.2,0.8,0.2,1)）。
+   仅 html[data-view="app"] 且 JS setSbarMode(true) 时生效；
+   登录页/开屏仍是上面的暗角形态 + 竖向挂面板。
+   ========================================================================== */
+
+.island--sbar {
+  top: calc(10px + env(safe-area-inset-top));
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;  /* S Bar 压住一切桌面件（原角位岛 15 同族，这里让 macOS 味更足） */
+}
+.island--sbar .island__pill {
+  height: var(--hit-sm);          /* 44px 命中档（docx：触控目标 ≥44px） */
+  max-width: min(26.25rem, calc(100vw - 24px));  /* 收束 420px 封顶，窄屏让位 */
+  padding: 0 var(--sp-4);
+  gap: var(--sp-3);
+  transition: max-width var(--dur-sbar-in) var(--ease-sbar),
+              box-shadow var(--dur-fast) var(--ease-out);
+}
+/* 原地横向拉伸：宽上限只放宽给拉伸态，实际宽仍随内容（"稍微加宽一点点"） */
+.island--sbar[data-open="true"] .island__pill,
+.island--sbar[data-power="true"] .island__pill {
+  max-width: min(38rem, calc(100vw - 24px));
+}
+/* 玻璃质感（app 深色语境）：夜色玻璃 + 亮字，边缘冷光与抬升影同 Dock 一档 */
+html[data-view="app"] .island--sbar {
+  --t-island-bg: var(--sbar-bg);
+  --t-island-fg: var(--c-ink);
+  --t-island-mid: color-mix(in srgb, var(--c-ink) 55%, transparent);
+}
+/* 顶栏（sbar 的子档）不吃上面那条玻璃语境的字色（2026-11-29 用户「上面那个时钟
+   没有了，没看到」）：条体是写死的 #000（见 --island-bar-bg），而玻璃语境把
+   --t-island-fg 钉成 --c-ink（深墨），墨字压黑底＝钟点在但看不见。右侧百分比早在
+   2026-11-28 就单独钉过白，钟是漏网的那处。选择器必须同时带 sbar+bar 两个类并留住
+   html[data-view="app"]，否则特异度低于上面那条、写了也不生效（CDP 实测过一版只写
+   .island--bar 的，计算色仍是 rgb(28,25,22)）。条上整族——岛标/钟/槽/两个下拉——一起立起来。 */
+html[data-view="app"] .island--sbar.island--bar {
+  --t-island-fg: #fff;
+  /* 字色也钉在顶栏本体：三个下拉（全览 / 日历 / 资源）是 .island__pill 的兄弟而非子孙，
+     只钉变量的话它们仍顺着 body 的墨色继承下去——实测面板里那排 32px 图标在浅色语境
+     是 rgb(28,25,22)，黑底上一片糊。这里给 color，条体与三块下拉一起继承。 */
+  color: var(--island-fg);
+}
+html[data-view="app"] .island--sbar .island__pill {
+  background: var(--sbar-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-edge);
+  box-shadow: var(--shadow-glass);
+}
+@media (hover: hover) {
+  html[data-view="app"] .island--sbar .island__pill:hover { box-shadow: var(--shadow-glass); }
+}
+/* 收束态常驻：拉伸/电源态胶囊都不消失（用户裁决"收束态也要显示，更贴近原 MacOS 味"） */
+.island--sbar[data-open="true"] .island__pill { display: flex; }
+
+/* sbar 不挂面板（三轮批注定稿）：登录形态的竖向面板规则原样保留在上面 */
+.island--sbar .island__panel,
+.island--sbar[data-open="true"] .island__panel,
+.island--sbar[data-closing="true"] .island__panel { display: none; }
+/* sbar 也不要全屏遮罩：悬停模型下 scrim 会吞桌面点击；开合由离岛/点按/ESC 管 */
+.island--sbar .island__scrim { display: none; }
+
+/* 日期：只活在拉伸态；非 sbar 形态全局不显（brand 已按用户批注撤除） */
+.island__date { display: none; }
+.island__date {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  white-space: nowrap;
+}
+.island--sbar[data-open="true"] .island__date {
+  display: inline;
+  animation: sbar-item-in var(--dur-sbar-in) var(--ease-sbar);
+}
+
+/* 电源段：⏻ 点击后在胶囊内向右拉长 —— 圆角胶囊列表横排、垂直居中（pill
+   align-items:center 天然居中）、文字左对齐小一档（前轮用户批注保留） */
+.island__powerwrap { display: none; align-items: center; }
+.island--sbar[data-power="true"] .island__powerwrap {
+  display: flex;
+  animation: sbar-extend var(--dur-sbar-in) var(--ease-sbar);
+}
+.island--sbar .island__powerlist {
+  display: flex;
+  flex-direction: row;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, var(--island-fg) 14%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--island-fg) 7%, transparent);
+}
+.island--sbar .island__action {
+  justify-content: flex-start;
+  min-height: 2rem;
+  padding: var(--sp-1) var(--sp-2);
+  border-left: none;
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.island--sbar .island__action--danger .island__action-label { color: var(--t-danger); }
+@keyframes sbar-item-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes sbar-extend {
+  from { opacity: 0; transform: translateX(-8px); }   /* 从 ⏻ 往右长出 */
+  to   { opacity: 1; transform: none; }
+}
+
+/* 任务聚合徽标：≤4 个缩写字母片，超出折叠成 +n（docx 收束态语义） */
+.island__tasks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.island__tasks[hidden] { display: none; }
+.island__taskmark {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--text-xs);
+  line-height: 1;
+  padding: 3px var(--sp-1);
+  border: 1px solid color-mix(in srgb, var(--island-fg) 28%, transparent);
+  border-radius: 6px;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.island__taskmark .lucide { width: .875rem; height: .875rem; }
+.island__taskmark[data-state="active"] {
+  background: color-mix(in srgb, var(--island-fg) 14%, transparent);
+  border-color: transparent;
+  opacity: 1;
+}
+.island__taskmark[data-state="min"] { opacity: 0.4; }
+.island__taskmore {
+  font-size: var(--text-xs);
+  color: var(--island-muted);
+  white-space: nowrap;
+}
+
+/* 展开头部：完整日期时间（brand 已按用户批注撤显示，2026-09-25） */
+.island__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.island__head[hidden] { display: none; }
+.island__head-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  font-weight: var(--fw-semibold);
+}
+
+/* 展开任务列表：行 = 缩写片 + 名称（长文省略）+ 状态符 */
+.island__tasksec[hidden] { display: none; }
+.island__tasklist {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.island__taskrow {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--hit-sm);
+  padding: var(--sp-1) var(--sp-2);
+  background: none;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--island-fg) 15%, transparent);
+  color: var(--island-fg);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.island__taskrow:last-child { border-bottom: none; }
+@media (hover: hover) {
+  .island__taskrow:hover { background: color-mix(in srgb, var(--island-fg) 10%, transparent); }
+}
+.island__taskglyph {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--text-xs);
+  padding: 3px var(--sp-1);
+  border: 1px solid color-mix(in srgb, var(--island-fg) 28%, transparent);
+  border-radius: 6px;
+}
+.island__taskglyph .lucide { width: .875rem; height: .875rem; }
+.island__taskname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.island__taskrow[data-state="active"] .island__taskname { font-weight: var(--fw-semibold); }
+.island__taskstate { color: var(--island-muted); font-size: var(--text-xs); }
+/* 空态文案亮度低于正文（docx 明文） */
+.island__taskempty {
+  padding: var(--sp-2);
+  color: var(--island-muted);
+  font-size: var(--text-sm);
+}
+
+/* ==========================================================================
+   音乐胶囊（Media App 单向推送，规格 §1.5 四态机：hidden / mini / expanded /
+   control）。只在桌面 sbar 形态挂载——island.js syncMedia() 里非 sbar 或无曲目
+   ＝整槽 hidden（不占位）。
+   拉伸**不搬原型的独立 260×60 clip-path 卡**：控制内容并入胶囊自身，宽上限由
+   岛级 data-media 放宽（与 data-open / data-power 同族机制）。§1.5「真身落点
+   差异」明文授权此改道，四态语义与拉伸过渡不变。
+   材质跟 sbar 反白档：唱片＝墨色乙烯基＋纸底中心首字，电平/进度/涟漪＝fg 透明档。
+   转速只用 animation-play-state（暂停留在当前角、恢复续转，比 JS 读 transform
+   再替换静态样式更省更准）；除胶囊 max-width（既存同族）外不动 layout 属性。
+   ========================================================================== */
+.island__media {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  cursor: pointer;
+  user-select: none;
+}
+/* 批十八同款事故配对：class 的 display 会吞 [hidden]，必须显式配对 */
+.island__media[hidden] { display: none; }
+
+/* 播放标记：28px 定档（胶囊 44px 高，左右各留 8px），一颗静态 lucide 音符。
+   批㊸（用户批复「顶部状态栏上面这个唱片图标太丑了」）：三层渐变自绘盘＋8s 不停旋转
+   整条拆除——常驻旋转在 WebKitGTK 上是每帧合成开销，也是这次「变卡」的头号嫌疑。
+   盘没了，洞内自然也不放首字母/占位图（批㊶ 同口径）。 */
+.island__media-mark {
+  display: flex;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--island-fg) 78%, transparent);
+}
+.island__media-mark .lucide { width: 15px; height: 15px; }
+
+/* 曲名：展开态截断 ≤8 字（全名进 title 悬浮提示） */
+.island__media-name {
+  min-width: 0;
+  max-width: 8.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+}
+
+/* 电平条：26×2，填充 6→26px 随 --lv。--lv 只在 Media 帧环跑着（窗口可见且播放）
+   时有值，其余场合 JS 推 0＝诚实缺席，不演假电平。 */
+.island__media-lv {
+  flex: none;
+  width: 26px;
+  height: 2px;
+  border-radius: 1px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--island-fg) 28%, transparent);
+}
+.island__media-lv i {
+  display: block;
+  height: 100%;
+  width: calc(6px + var(--lv, 0) * 20px);
+  background: var(--island-fg);
+  opacity: 0.8;
+}
+
+/* 播控钮：22px 圆点档 */
+.island__media-btn {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--island-fg);
+  cursor: pointer;
+}
+.island__media-btn .lucide { width: 12px; height: 12px; }
+@media (hover: hover) {
+  .island__media-btn:hover { background: color-mix(in srgb, var(--island-fg) 14%, transparent); }
+}
+
+/* mini＝只留一颗唱片：曲名／电平／播控钮用 display:none 撤场，与 .island__date、
+   下面的 pad 同族。收成 0 宽是错的——容器的 gap 会在三个空子件之间继续插三段
+   间距（≈24px 死空间），胶囊看着像坏了。展开入场复用岛既存 sbar-item-in，
+   与 pill max-width 过渡同档；拉伸本身仍只由岛级 data-media 承载。 */
+.island__media[data-state="mini"] > .island__media-name,
+.island__media[data-state="mini"] > .island__media-lv,
+.island__media[data-state="mini"] > .island__media-btn { display: none; }
+.island__media[data-state="expanded"] > .island__media-name,
+.island__media[data-state="expanded"] > .island__media-lv,
+.island__media[data-state="expanded"] > .island__media-btn {
+  animation: sbar-item-in var(--dur-sbar-in) var(--ease-sbar);
+}
+
+/* ---- control 层：长按 500ms 就长大的控制内容（进度／滚动歌名／三钮）------
+   与 mini/expanded 正交：卡在场时胶囊内只剩「唱片 + 卡」，底层档位保留，
+   收卡即回原态。入场复用岛既存 sbar-item-in（不另起动效语汇）。          */
+.island__media-pad { display: none; }
+.island__media[data-pad="true"] > .island__media-pad {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-1);
+  flex: 1;
+  min-width: 0;
+  cursor: default;   /* 卡本体不是钮：单击它＝续表，收卡走卡外点/Esc/8s 停留 */
+  animation: sbar-item-in var(--dur-sbar-in) var(--ease-sbar);
+}
+.island__media[data-pad="true"] > .island__media-name,
+.island__media[data-pad="true"] > .island__media-lv,
+.island__media[data-pad="true"] > .island__media-btn { display: none; }
+
+.island__media-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.island__media-tm {
+  flex: none;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-xs);
+  line-height: 1;
+  opacity: 0.8;
+}
+/* 进度轨：4px 实色轨 + 常驻 10px 圆点（掌机触屏没有 hover，圆点不能悬停才现） */
+.island__media-track {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--island-fg) 24%, transparent);
+  cursor: pointer;
+}
+.island__media-fill {
+  display: block;
+  position: relative;
+  height: 100%;
+  width: calc(var(--p, 0) * 100%);
+  background: var(--island-fg);
+  border-radius: 2px;
+}
+.island__media-fill::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  margin-top: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--island-fg);
+}
+.island__media-below {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+/* 滚动歌名：只在真放不下时才滚（JS 测首个副本宽 + 一份 --sp-6 > 槽宽）；
+   两份文字＋一份间隙，位移 −50%−半隙＝无缝接缝 */
+.island__media-roll {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  line-height: 22px;
+}
+.island__media-roll-t {
+  display: inline-flex;
+  gap: var(--sp-6);
+  white-space: nowrap;
+}
+.island__media-roll[data-over="true"] .island__media-roll-t {
+  animation: island-media-marquee 12s linear infinite;
+}
+@keyframes island-media-marquee {
+  to { transform: translateX(calc(-50% - var(--sp-6) / 2)); }
+}
+.island__media-btns { display: flex; flex: none; gap: var(--sp-1); }
+
+/* 暂停涟漪：一次性 420ms 扩散（§1.5 状态确认反馈），尺寸与唱片同心 */
+.island__media-ping {
+  position: absolute;
+  left: 0;
+  top: calc(50% - 14px);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--island-fg) 50%, transparent);
+  pointer-events: none;
+  animation: island-media-ping 420ms var(--ease-out) 1;
+}
+@keyframes island-media-ping {
+  from { transform: scale(0.55); opacity: 0.85; }
+  to   { transform: scale(1.2); opacity: 0; }
+}
+
+/* 音乐档位的宽上限：与 data-open / data-power 同值（只放宽、不收紧，
+   免得过序把悬停拉伸的 38rem 顶回去）。触屏点按展开时没有 data-open，
+   这条就是唯一的放宽来源；窄屏 calc(100vw − 24px) 让位规则照旧生效。 */
+.island--sbar[data-media="expanded"] .island__pill,
+.island--sbar[data-media="control"] .island__pill {
+  max-width: min(38rem, calc(100vw - 24px));
+}
+
+/* compact 档：S Bar 也收在屏宽内（掌机横屏 480h 无碍） */
+@media (max-width: 39.9375rem) {
+  .island--sbar .island__pill { max-width: calc(100vw - 16px); gap: var(--sp-2); }
+  .island--sbar .island__taskmark:nth-child(n + 4) { display: none; } /* 窄屏最多 3 片 */
+  /* 窄屏不配日期（电源段保留，功能要紧） */
+  .island--sbar[data-open="true"] .island__date { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island[data-open="true"] .island__panel { animation: none; transform: none; opacity: 1; }
+  .island[data-closing="true"] .island__panel { animation: none; display: none; }
+  .island__ap-dot { animation: none; }
+  .island__lockout-bar i { transition: none; }
+  /* S Bar：瞬间显隐、无宽度过渡（docx reduced-motion 条款） */
+  .island--sbar .island__pill { transition: box-shadow var(--dur-fast) var(--ease-out); }
+  .island--sbar[data-open="true"] .island__date,
+  .island--sbar[data-power="true"] .island__powerwrap { animation: none; }
+  /* 音乐胶囊：涟漪／跑马灯／子件入场全停（§1.5 减动效档）。
+     批㊸：旋转盘已整块拆除，此档不再需要 `.island__media-disc { animation: none }`。 */
+  .island__media-ping { display: none; }
+  .island__media-roll[data-over="true"] .island__media-roll-t { animation: none; }
+  .island__media[data-state="expanded"] > .island__media-name,
+  .island__media[data-state="expanded"] > .island__media-lv,
+  .island__media[data-state="expanded"] > .island__media-btn,
+  .island__media[data-pad="true"] > .island__media-pad { animation: none; }
+}
+
+/* ---- 休眠屏保（批卅С，用户拍板 2026-10-04）--------------------------------
+   「休眠」= 简约桌面：Dock/顶部状态栏/窗口全被盖住，中央一只像素浣熊，
+   任意点击/按键/滚轮唤醒（island.js enterScreensaver 挂 body 末）。
+   z 30 = 语义层顶楼（modal 20 / toast 22 之上）。 */
+.screensaver {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-4);
+  background: var(--c-bg);
+  animation: saver-in var(--dur-flip) var(--ease-out);
+  transition: opacity 0.3s var(--ease-out);
+}
+.screensaver[data-waking="true"] { opacity: 0; pointer-events: none; }
+.screensaver__pet {
+  width: clamp(7.5rem, 22vmin, 12.5rem);
+  image-rendering: pixelated;
+  animation: saver-breathe 3.2s var(--ease-inout) infinite alternate;
+}
+.screensaver__hint {
+  margin: 0;
+  color: var(--c-muted);
+  font-size: var(--text-xs);
+}
+@keyframes saver-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes saver-breathe {
+  from { transform: translateY(0); }
+  to { transform: translateY(-0.375rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screensaver { animation: none; transition: none; }
+  .screensaver__pet { animation: none; }
+}
+
+/* ============================================================================
+   批 XZG（2026-10-24）· 传统布局下顶部状态栏整体收起
+   两套骨架（Windows 传统 / Ubuntu 传统）各自接管时钟与托盘，桌面顶部不留任何
+   东西（布局 B 的顶栏是 desktop.css 的 .desk__panel，不是岛）。
+   这里只是「不挂载」：island.js 一字不删——S Bar 通道、电源三项、Wi-Fi 真信号
+   仍在原位（桌面壳托盘经 setWifiMirror / requestPower 复用同一条链），登录页与
+   开屏仍是岛的老家。窗口顶缘因此能一直抬到屏幕边（避让收口④）。
+
+   2026-11-15 用户口径改窄（原话：「空态的桌面……我们只是显示上面那个岛，
+   然后中间一个时钟的组件」）：岛在 band（无外壳）布局里**回到岗位上**——
+   它是空态桌面除时钟外唯一露脸的壳件，Wi-Fi/电源/运行中任务三条真通道
+   从此在桌面上有了一级入口。本条只收起 A/B 两套传统布局（那两套各自
+   有时钟与托盘，同屏再顶一颗岛是重复铺面）。
+   ========================================================================== */
+html[data-view="app"][data-desk-layout="win"] #island-root,
+html[data-view="app"][data-desk-layout="ubuntu"] #island-root { display: none; }
+
+/* ============================================================================
+   2026-11-27 · 顶栏形态与搜索/全览（《终端顶部状态栏交互设计文档_优化版》第二~八章）
+   --------------------------------------------------------------------------
+   第二章 基础形态：一条贯穿屏幕顶部、贴边、20~24px 的极窄长条，纯黑、与终端
+   融合、无额外边框；左＝系统状态（网络/供电），中间＝展示区，右＝其他组件，
+   两侧在任何状态下都不挪窝。视觉高 22px、命中热区 30px（第十章③「视觉仍保持
+   20~24px，但顶栏可交互热区扩展至 28~32px」）。
+   第三章 激活：一把键进来，中间变空白、**不显示输入光标**；激活基准是边缘一圈
+   柔和银白泛光 + 轻微呼吸，共用 --island-accent 一枚令牌（第九章⑥要求的正是
+   这个统一）。常态仍无描边（用户 2026-11-27 点名「描边也不要了」）——泛光只属
+   于激活态，这一条按第九章⑥「Idle 与 Panel 分开定义」办，不是一刀切。
+   第五章 演出：按结果数分三档（≤3 放大居中 300ms ／ 4~8 逐块点亮、每项错峰
+   35ms、共 200ms ／ ≥9 仅透明度 + 2px 微位移、≤110ms），连续打字（data-fast）
+   一律降级为纯淡入淡出；所有时长乘 --mo（perfDurationScale，设 0 即只看功能）。
+   第九章② 名称提示：不做「图标正上方弹出」——贴顶长条之上没有屏内空间；改用
+   文档自己列出的备选「在岛内用名称文字临时替换该图标本身」，不遮终端也不出屏。
+   ========================================================================== */
+.island {
+  --bar-h: 20px;              /* 2026-11-28 用户口径：就 20px，比原来的 22 再窄一档 */
+  --bar-hit: 20px;            /* 热区跟着条走：用户要的是「一条 20px」，隐形扩区会把点击点挪到条外 */
+  --island-accent: #e6e9f0;   /* 激活基准银白：搜索泛光 / 焦点描边 / 选中同用一枚 */
+  --island-bar-bg: #000;      /* 纯黑与终端融合，不借 --sbar-bg 那层玻璃 */
+}
+.island--bar {
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: var(--bar-hit);
+  transform: none;
+  z-index: 17;
+}
+.island--bar .island__pill {
+  height: var(--bar-h);
+  max-width: none;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 var(--sp-3);
+  gap: var(--sp-3);
+  border-radius: 0;
+  border: 0;
+  background: var(--island-bar-bg);
+  color: var(--island-fg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  transition: box-shadow var(--dur-fast) var(--ease-out);
+}
+/* 顶栏不吃玻璃那一族（app 深色语境下 .island--sbar 会抢一套 --sbar-bg + 描边） */
+html[data-view="app"] .island--bar .island__pill {
+  background: var(--island-bar-bg);
+  border: 0;
+  box-shadow: none;
+}
+.island--bar .island__date { display: none; }
+/* 第二章「两侧在任何状态下都不挪窝」：中间区 flex:1 吃满剩余宽度，两侧簇必须拒绝收缩。
+   实测 12 个图标时左边 WiFi/供电整簇被压成 0 宽直接消失，就是默认 flex-shrink:1 的锅。 */
+.island--bar .island__pill > :not(.island__center) { flex: 0 0 auto; }
+/* 激活泛光 + 呼吸（第三章②）：只在应用排弹出来那一下亮。静默态就是一条干净的黑板——
+   2026-12-04 用户改判「只有按下按键或点击左上角那个图标才会弹出来」，弹出＝激活，
+   所以这束光跟着 dock 走，而不是常亮（常亮等于没有重点）。 */
+.island--bar:has(.island__launch[data-mode="dock"]) .island__pill {
+  animation: island-breathe 2.4s var(--ease-out) infinite;
+}
+@keyframes island-breathe {
+  0%, 100% { box-shadow: inset 0 -1px 0 rgba(230, 233, 240, 0.22), 0 6px 18px -12px rgba(230, 233, 240, 0.42); }
+  50% { box-shadow: inset 0 -1px 0 rgba(230, 233, 240, 0.30), 0 10px 26px -12px rgba(230, 233, 240, 0.62); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .island--bar:has(.island__launch[data-mode="dock"]) .island__pill { animation: none; }
+}
+
+/* ---- 顶栏三段（2026-11-28 用户口径）：左＝本项目标 / 中＝屏幕正中的钟 / 右＝系统簇 ----
+   这三段只在顶栏形态上岗，sbar 胶囊态整族 display:none，老布局一位不动。
+   中间用绝对定位钉在 50%：右侧簇宽窄变化都不许把钟挤离屏幕中线。
+   图标一律 16 格像素件（.island__slot svg 与本项目标同尺寸、同 image-rendering），
+   条上不留 lucide 平滑件——用户两轮点名「不要用那个图标了，我要像素的」。 */
+.island__center { display: none; }
+.island__brand, .island__clock, .island__right, .island__cal, .island__res { display: none; }
+.island--bar .island__pill { position: relative; }
+.island--bar .island__center {
+  display: flex;
+  position: absolute;
+  inset: 0;                 /* 用整幅 + justify 居中，不用 left:50%：pill 有 12px 内边距，
+                               实测 left:50% 那版钟落在 499.5 而非 512，偏左 12px */
+  transform: none;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  /* inset:0 把这层铺满整条，而绝对定位又画在普通流之上——结果左上岛标和右上资源槽的
+     真点击全被它接走（2026-11-29 真页在 939,1 处 elementFromPoint 回的是 island__center，
+     不是那颗槽）。这层只是给钟和全览格定位用的骨架，自己不吃指针，孩子照旧吃。 */
+  pointer-events: none;
+}
+.island--bar .island__center > * { pointer-events: auto; }
+.island--bar .island__brand,
+.island--bar .island__right { display: inline-flex; align-items: center; }
+/* 岛标从 span 升成 button（它现在是全览的鼠标通道）：原生件那套边框/底色/内边距
+   一律擦平，条上看着还是同一枚本项目标，只是能点了。 */
+.island--bar .island__brand {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+/* --bar-ico：条上图标的唯一尺寸口径。16 格件按 16px 上屏＝一格一个真实像素点，
+   比 20px 的条高再小一档（用户「可以小一点的那种」）。
+   2026-12-05 用户口径「把左上角那个闪电的图标换成我给你的 SVG」——本项目标改吃
+   assets/epsilon.svg（261×201 的 crispEdges 像素件，透明底）。它比宽于高（1.3:1），
+   方档会横向压掉三成，用户看过对照页后拍板**等比**：高度仍走 --bar-ico（16px），
+   宽度交给图自己的比例（实测约 21px）。条上其余图标仍按 16×16，总口径不动。 */
+.island--bar { --bar-ico: 16px; }
+.island--bar .island__brand svg,
+.island--bar .island__right .island__slot svg {
+  width: var(--bar-ico);
+  height: var(--bar-ico);
+  display: block;
+  image-rendering: pixelated;   /* 非整数倍放大的兜底：只许硬扩，不许插值糊边 */
+}
+.island--bar .island__brand .island__logo {
+  width: auto;
+  height: var(--bar-ico);
+  display: block;
+  image-rendering: pixelated;
+}
+.island--bar .island__right { gap: var(--sp-3); margin-left: auto; }
+.island--bar .island__slot { gap: 3px; }
+.island--bar .island__slot-v {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--ls-label);
+  /* 2026-11-28 用户「右上角那个资源管理器那里，不是写着百分比吗？那个是白底的，
+     把它变成深灰色，然后字体是白色的，这样反差出来就好了」：条体是纯黑，读数
+     自己垫一层深灰、字给纯白，数字才从条里立得住。 */
+  background: #26282e;
+  color: #fff;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+.island--bar .island__clock {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 var(--sp-2);
+  border: 0;
+  background: none;
+  color: var(--island-fg);
+  /* 2026-11-28 用户明令 BOXING 只单独用在时钟与日历两处：这里吃 HH:MM。
+     BOXING 的数字是比例宽度（'1' 0.201em 对 '5' 0.403em，且无 tnum 特性），
+     所以分钟换档时字串会宽窄呼吸——先照实装，真机量出摆幅再决定要不要补格。 */
+  font-family: "BOXING", "Chakra Petch", var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--ls-label);
+  cursor: pointer;
+}
+.island--bar .island__clock[data-open="true"],
+.island--bar .island__slot[data-open="true"] { color: var(--island-accent); }
+/* HH:MM 定宽格（写格的是 island.js::renderClock，一格一字符）。宽度取最宽数字
+   0.403em 加一线余量、冒号 0.217em 同理；letter-spacing 在格内归零，否则每格后面
+   都白吃一档字距、四格就多出 0.16em。
+   BOXING 的冒号两点画在 y −0.200..0.362，数字画在 −0.205..0.800，中心差 0.216em
+   （11px 上约 2.4px），不抬就明显偏低，所以 relative 提上来。 */
+.island--bar .island__clock-d,
+.island--bar .island__clock-c {
+  display: inline-block;
+  text-align: center;
+  letter-spacing: 0;
+}
+.island--bar .island__clock-d { width: 0.42em; }
+.island--bar .island__clock-c { width: 0.24em; position: relative; top: -0.216em; }
+/* 网络未连：库里没有像素版 wifi-off（上游 1914 件里根本没有 wifi 这一类），
+   所以同一枚像素件压暗来表达「断」，判据仍点得出（title 里写死状态）。 */
+.island--bar .island__slot[data-slot="wifi"][data-state="off"] svg { opacity: .34; }
+/* sbar 那一套（任务位/音乐胶囊/分隔线/鸟瞰钮）在 20px 的条里没有位置，整族撤下；
+   ⏻ 电源钮与它的容器同样撤下（2026-11-28「电源选项也要给我擦掉，不要了」+ 2026-11-29
+   「电源选项，我们不要了」：连资源下拉底部那条等价通道也一并撤了）。 */
+.island--bar .island__tasks,
+.island--bar .island__media,
+.island--bar .island__divider,
+.island--bar .island__ov-btn,
+.island--bar .island__power-btn,
+.island--bar .island__powerwrap { display: none; }
+
+/* 应用排：叫出来才在，弹在日历那一行的中间。
+   2026-12-04 用户两轮口径——「展开所有的应用是在日历的那一行，稍微小一点」＋「只有当按下
+   按键的时候，或者点击左上角那个图标的时候，才会弹出来」。所以这里不再往下长一张绝对定位
+   的下拉面板（那一层会抢走岛标与资源槽的真点击，见上面 .island__center 的注释），搜索过程
+   也在同一排里原地筛：弹出来是全量，打第一个字起就地缩成候选。
+   回到条里正常流——和钟同属 .island__center 那一组，由 justify-content:center 一起居中。
+   尺寸沿用条上唯一口径 --bar-ico（16 格件＝一格一像素），条本身 20px，再大就顶出条外。 */
+.island--bar .island__launch {
+  position: static;
+  transform: none;
+  width: auto;
+  height: 100%;
+  padding: 0 0 0 var(--sp-2);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  gap: var(--sp-1);
+}
+/* 弹应用排那一下，排左边的钟（点开日历那一枚）与日历下拉一起让位：中间行这一格只放应用，
+   两件事不同时要按，就谈不上「居中」。钟只是藏起来，收回排即回来（岛中间的钟本体不许删，
+   2026-12-04 用户「我没有说过，不要动，我没说要删」——这里也没删，只在这一态里让位）。 */
+.island--bar:has(.island__launch[data-mode="dock"]) .island__clock,
+.island--bar:has(.island__launch[data-mode="dock"]) .island__cal { display: none; }
+
+/* 日历下拉（时钟点开） */
+.island--bar .island__cal {
+  display: block;
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 240px;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  background: var(--island-bar-bg);
+  border: 1px solid rgba(230, 233, 240, 0.14);
+  border-radius: 8px;
+  box-shadow: var(--shadow-float);
+  color: var(--island-fg);
+  /* 这一张下拉里数字归 BOXING、拉丁字母归 Chakra Petch（BOXING 子集没有字母）；
+     中文（年/月、日一二三四五六）两枚都没有字形，按栈回退给系统字。 */
+  font-family: "BOXING", "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  z-index: 4;
+}
+.island__cal[hidden] { display: none; }
+/* 资源下拉（系统资源槽点开）：与时钟日历同款面板，挂在右簇正下方偏右对齐 */
+.island--bar .island__res {
+  display: block;
+  position: absolute;
+  top: 100%;
+  right: var(--sp-3);
+  min-width: 260px;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  background: var(--island-bar-bg);
+  border: 1px solid rgba(230, 233, 240, 0.14);
+  border-radius: 8px;
+  box-shadow: var(--shadow-float);
+  color: var(--island-fg);
+  z-index: 4;
+}
+.island__res[hidden] { display: none; }
+.island__res-title {
+  margin: 0 0 var(--sp-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--ls-label);
+  color: var(--island-accent);
+}
+.island__res-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: var(--sp-2);
+  align-items: baseline;
+  padding: 2px 0;
+  font-size: var(--text-xs);
+}
+.island__res-k { opacity: .72; }
+.island__res-v { font-family: var(--font-mono); min-width: 4.5em; }
+.island__res-x { opacity: .55; font-family: var(--font-mono); }
+.island__res-bar {
+  display: block;
+  grid-column: 1 / -1;
+  height: 2px;
+  background: var(--island-accent);
+  opacity: .5;
+}
+.island__res-bar[data-state="warn"] { background: var(--c-accent); opacity: .8; }
+.island__res-bar[data-state="danger"] { background: var(--t-danger); opacity: .9; }
+.island__res-row[data-state="warn"] .island__res-v { font-weight: var(--fw-semibold); letter-spacing: var(--ls-wide); }
+.island__res-row[data-state="danger"] .island__res-v { color: var(--t-danger); font-weight: var(--fw-semibold); }
+.island__res-empty { margin: 0; opacity: .6; font-size: var(--text-xs); }
+/* 走势折线（2026-11-29 用户「下拉的那个系统资源的面板上画出来」）：占满整行，
+   自己不与 .island__res-bar 争位置——JS 里攒够样本才画线，否则退回那条 2px 平条。
+   线色跟行走（warn/danger 时整行字色变，折线一并变），故用 currentColor。 */
+.island__res-spark {
+  display: block;
+  grid-column: 1 / -1;
+  margin-top: 3px;
+  line-height: 0; /* 否则 svg 底下会多出一行文字基线空隙 */
+}
+.island__res-spark svg { width: 100%; height: 22px; overflow: visible; }
+.island__res-spark polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: .75;
+  shape-rendering: geometricPrecision; /* 折线要斜边，crispEdges 会把 1px 段画成阶梯 */
+}
+.island__res-row[data-state="warn"] .island__res-spark polyline { opacity: .9; }
+.island__res-row[data-state="danger"] .island__res-spark polyline { opacity: 1; }
+.island__cal-title {  margin: 0 0 var(--sp-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: var(--ls-label);
+  color: var(--island-accent);
+}
+.island__cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.island__cal-wd { text-align: center; font-size: 10px; opacity: 0.55; }
+.island__cal-cell {
+  text-align: center;
+  padding: 2px 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.island__cal-cell[data-today="true"] {
+  outline: 1px solid var(--island-accent);
+  border-radius: 3px;
+  font-weight: 700;
+}
+.island__launch {
+  display: none;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+}
+/* 只有 dock（弹出来那一下）铺排；idle 静默态由上面 display:none 收着，条上什么都不占。 */
+.island__launch[data-mode="dock"] { display: flex; }
+.island__launch[data-motion="off"] .island__app,
+.island__launch[data-motion="off"] .island__sweep { animation: none !important; }
+/* 查询文字（.island__lq）与选中换名（.island__appname）整族撤下——2026-11-28 用户
+   口径「搜索时不会有任何提示，打的字也不会显示出来，只会给你跳转对应的图标，图标
+   下方没有任何字」。岛中间区从此刻起只有图标，识别全靠认图标本身。 */
+.island__zone {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  /* 第四章①「间距均匀」的落点在 zone 这一层：rail 是按内容收缩的，往它身上写
+     justify-content 一分空余都没有，实测 12 个图标仍左贴一坨、右边空 300px。
+     safe 关键字＝装得下居中、装不下退回起点（预滚动要靠这条，居中会把左侧项推出可点区）。
+     前一行是不认 safe 的浏览器兜底。 */
+  justify-content: flex-start;
+  justify-content: safe center;
+}
+/* 预滚动的载体（第六章）：JS 只写 transform，合成层与吸附归这里管 */
+.island__rail {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 100%;
+  will-change: transform;
+}
+.island__rail--snap { transition: transform var(--dur-fast) var(--ease-out); }
+
+/* 一颗应用（第四章①）：图标填满岛高、等比缩放、间距均匀，默认只显图标不显名 */
+.island__app {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: var(--bar-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  animation: lch-in calc(var(--in-ms, 200ms) * var(--mo, 1)) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--stag, 0ms) * var(--mo, 1));
+}
+.island__app svg { width: 20px; height: 20px; display: block; }
+/* 条上那一排（2026-11-29 用户「在下拉菜单展示的图标，我们可以稍微大一点」→ 2026-12-04
+   「展开所有的应用是在日历的那一行，稍微小一点」）：下拉面板整族撤了，32px 那档跟着走，
+   只留条上唯一口径 --bar-ico＝16 格件一格一个真实像素点，配 pixelated 才不糊。 */
+.island--bar .island__launch[data-mode="dock"] .island__app { min-width: var(--bar-hit); }
+.island--bar .island__launch[data-mode="dock"] .island__app svg { width: var(--bar-ico); height: var(--bar-ico); image-rendering: pixelated; }
+.island__appabbr { font: var(--fw-semibold) 10px/1 var(--font-mono); }
+/* 第九章②「选中那枚用名称文字替掉图标」连同样式一起撤了（见上面 .island__lq 那段
+   注释）：focus 只剩描边＋上浮，岛上永远只有图标。 */
+/* 第五章④：悬停上浮 1px + 放大 1.08 + 描边闪一次；焦点描边与泛光同色、1px 常亮 */
+.island__app[data-focus="true"] {
+  transform: translateY(-1px) scale(1.08);
+  outline: 1px solid var(--island-accent);
+  outline-offset: 1px;
+  border-radius: 3px;
+}
+@media (hover: hover) {
+  .island__app:hover { transform: translateY(-1px) scale(1.08); }
+  .island__app[data-focus="true"]:hover { animation: lch-ring 240ms var(--ease-out) 1; }
+}
+@keyframes lch-ring {
+  0%, 100% { outline-color: var(--island-accent); }
+  45% { outline-color: rgba(230, 233, 240, 0.25); }
+}
+/* 档位（第五章②）：结果少才值得炫，结果多先保证效率 */
+.island__launch[data-tier="few"] .island__app { --in-ms: 300ms; --stag: 0ms; animation-name: lch-grow; }
+.island__launch[data-tier="some"] .island__app { --in-ms: 200ms; --stag: 35ms; animation-name: lch-decode; }
+.island__launch[data-tier="many"] .island__app { --in-ms: 110ms; --stag: 0ms; animation-name: lch-fade; }
+/* 第五章①：输入快过每秒 5 次一律降级，演出不排队、不累积 */
+.island__launch[data-fast="true"] .island__app { --in-ms: 90ms; --stag: 0ms; animation-name: lch-fade; }
+@keyframes lch-grow {
+  from { opacity: 0; transform: scale(0.62); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes lch-decode {
+  0% { opacity: 0; }
+  35% { opacity: 0.35; }
+  62% { opacity: 0.15; }
+  100% { opacity: 1; }
+}
+@keyframes lch-fade {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 扫描线（第五章③方案 3，最省的一档）：一条 2px 亮带从左到右扫过一次 */
+.island__sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background: var(--island-accent);
+  pointer-events: none;
+  animation: island-sweep calc(var(--in-ms, 200ms) * var(--mo, 1) * 1.6) var(--ease-out) forwards;
+}
+@keyframes island-sweep {
+  from { transform: translateX(-4px); opacity: 0; }
+  20% { opacity: 0.6; }
+  to { transform: translateX(var(--sweep-w, 300px)); opacity: 0; }
+}
+/* 第五章⑤退场：被选那颗放大后炸散，其余向左右散开；exitAnim=collapse 走收缩变体 */
+.island__app[data-blast="true"] { animation: lch-blast 190ms var(--ease-out) forwards; }
+.island__app[data-scatter="true"] { animation: lch-scatter 150ms var(--ease-out) forwards; }
+.island__launch[data-exit="collapse"] .island__app[data-blast="true"] { animation-name: lch-collapse; }
+.island__launch[data-exit="collapse"] .island__app[data-scatter="true"] { animation-name: lch-suck; }
+@keyframes lch-blast {
+  0% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@keyframes lch-scatter {
+  to { transform: translateX(calc(var(--i, 0) * 3px - 12px)); opacity: 0; }
+}
+@keyframes lch-collapse {
+  to { transform: translateY(-14px) scale(0.4); opacity: 0; }
+}
+@keyframes lch-suck {
+  to { transform: translateY(-8px) scale(0.7); opacity: 0; }
+}
+/* 空命中（第四章③）：不给分页、不给滚动条，只留一句诚实的「没有匹配」 */
+.island__none {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--island-muted);
+  white-space: nowrap;
+}

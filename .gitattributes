@@ -1,0 +1,19 @@
+# The tree is edited on Windows and executed inside WSL / Ubuntu, so every text
+# file is stored and checked out with LF. Shell scripts with CRLF would simply
+# not run.
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.service text eol=lf
+*.toml text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.uf2 binary
+*.bin binary

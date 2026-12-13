@@ -1,0 +1,49 @@
+# edesk.service - L1 assembly process (aiohttp, dual port, REST + WS).
+# Enable: systemctl enable --now edesk.service (done by scripts/deploy.sh)
+# Design: docs/specs/2026-09-18-edesk-boot-wifi-backend.md sections 1-3.
+
+[Unit]
+Description=edesk lightweight UI service (L1)
+Documentation=file:/usr/share/doc/edesk/specs
+# We deliberately do NOT pull network-online.target: "no network" is a
+# scenario this service must survive and repair (120s WiFi hotspot fallback),
+# not a precondition for starting.
+After=NetworkManager.service
+Wants=NetworkManager.service
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=exec
+ExecStartPre=-/usr/bin/install -d -m 0750 -o edesk -g edesk /run/edesk
+ExecStart=/usr/bin/python3 -m edesk serve
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONMALLOC=malloc
+Environment=PYTHONPATH=/usr/lib/edesk/src
+EnvironmentFile=-/etc/edesk/environment
+User=edesk
+Group=edesk
+Slice=edesk.slice
+Restart=on-failure
+RestartSec=3
+WorkingDirectory=/var/lib/edesk
+StateDirectory=edesk
+LogsDirectory=edesk
+RuntimeDirectory=edesk
+RuntimeDirectoryMode=0750
+
+# Hardening (privilege elevation stays in the sudoers whitelist only)
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+# PAM login needs read access to /etc/shadow via the shadow group.
+# The service user is a member of `shadow` (see sysusers fragment + deploy.sh).
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,996 @@
+/* ============================================================================
+   edesk desk · desktop.css — 桌面壳样式（P2 视觉：macOS 玻璃 × Linux 像素）。
+
+   主题翻转在 tokens.css「桌面壳深色主题层」（html[data-view="app"]）：
+   Tokyo Night 夜色底 / 亮字 + 两套字色主题（indigo 深蓝 / aubergine 乌班图深紫，
+   ⌘K 切换）+ 玻璃/阴影/圆角 token，本文件只消费。
+   三段结构（P3 起）：桌面表铺满全屏，S Bar（island.css）与 Dock 是浮在上面
+   的玻璃件，窗口从玻璃下滑过时被 backdrop-filter 模糊——macOS 菜单栏的
+   原生语法。桌面底（2026-11-15 最终口径「铺满整个桌面、自适应、不拉伸、不遮挡」）
+   = .desk__wall 一层一幅图（object-fit: cover 等比铺满；默认主题 Tokyo Night 由
+   主题包把 .desk__wall-img 绑到 web/desk/assets/wallpaper-liftoff-dusk.webp，
+   图缺席时兜底走上一层 .desk 的 --c-bg 夜色）；
+   deskfx.js 的像素原野 canvas 退役为默认关闭，
+   .desk__fx 规则原样留着（开关在 deskfx.js 的 PIXEL_FIELD_ENABLED）。
+   其上再压一层可选的眩光遮罩（data-dim 三档）。
+
+   纪律：JS 只写动态几何（窗口 left/top/width/height，属数据不属样式）与
+   data-state/data-active，静态外观全在这里。
+   z 序：桌面表自造层叠上下文（position:relative + z-index:1），窗口 z 只在
+   表内竞争，不会顶穿玻璃件（面板/Dock z2 盖窗口）/岛（15）/启动器（18）/模态（20）。
+   ========================================================================== */
+
+/* ---- 外壳：桌面表铺满，玻璃件悬浮 ---------------------------------------- */
+.desk {
+  position: relative;
+  min-height: 100svh;
+  background: var(--c-bg);   /* 夜色兜底：壁纸缺席/图挂了也不露浅色（原在 .desk__surface） */
+}
+
+/* 壁纸层（2026-11-14 用户批复「我给你一个壁纸，把它替换掉」；2026-11-15 用户点名
+   素材 background/cozy_study_hour.gif；同日最终口径「铺满整个桌面、自适应、
+   没有过度拉伸、没有遮挡」）：桌面表之下、壳里一切内容之前的一层，独立成层。
+
+   ⚠ 规格说明 v1.0 第六章硬约束：Overview（窗口概览）里「桌面壁纸留在其后且
+   不动」——壁纸永远是不跟随窗口滚动/变换的底层。故它是 .desk（#shell-view）的
+   直接子元素、.desk__surface 的**兄弟**，绝不塞进 .desk__surface 的可变换内容里：
+   将来概览给桌面表加 transform/scale，带走的只有窗口，壁纸留在原位不动。
+
+   铺法（单层 cover）：等比缩放填满视口，短的那一边正好贴屏、长的那一边居中溢出，
+   由本层的 overflow:hidden 收掉。于是「铺满」与「不变形」同时成立，屏幕上
+   没有任何虚化边/留白/遮挡。素材比例与屏幕不一致时必然有一边被裁——这是等比
+   铺满的物理代价，同比例素材（如 1920×1080 的夜空城市）零裁切。
+
+   性能账（2026-11-15 滚动取证）：这层曾经是**两幅同图**，底图带
+   filter: blur(32px) saturate brightness——动图每帧都要重烘焙一次全屏模糊，
+   无 GPU 的机器（WSL 软件光栅）拖带子实测 p95 50ms、峰值 100ms。单层无滤镜之后
+   这一项归零，壁纸只负责解码与等比缩放。
+
+   z 序不变：本层 z0 ＜ 桌面表 z1（薄纱 ::before z5 / 眩光遮罩 ::after z6 / 窗口 z3+
+   全在其上）＜ Dock·面板栏 z2/z4 ＜ 带子 z10 ＜ 岛 15 ＜ 启动器 18 ＜ 模态 20。
+   不吃指针：桌面事件照旧由 .desk__surface 本体接收。 */
+.desk__wall {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;          /* cover 溢出的一律裁在这块屏内 */
+  background: var(--c-bg);   /* 图挂了的兜底：纸底，不露黑 */
+  pointer-events: none;
+}
+.desk__wall-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;         /* 等比铺满：不拉伸、不留边 */
+  object-position: center;   /* 裁掉的两边均分，主体始终在正中 */
+}
+
+/* ---- 空态桌面（2026-11-15 用户口径原话：「这个壁纸，它配套的是一个空态的桌面。
+       就是在这个桌面上面我们不显示其他的，我们只是显示上面那个岛，然后呢其他的
+       就中间一个时钟的组件。但是这个题我大气一点，这个字体要大气一点」）
+   一句话合同：**一个窗都没开 = 桌面只剩「壁纸 + 顶部那颗岛 + 中央英雄时钟」三件**；
+   开一个窗时钟就让位（淡出，图标层回来），关到零窗又回到空态。
+   判据 = html[data-desk-empty]，由 desktop.js 的 syncEmpty() 读 wm.list().length
+   写真值，绝不猜；外观全在本册，JS 只写文案与这枚旗子（W-0）。
+   z 序：本层与壁纸同为 z0，DOM 排在 #desk-wall 之后 ⇒ 盖住壁纸、
+   又被桌面表 z1 盖住——窗口永远压得住时钟，不需要 JS 再排一次层。
+   不吃指针：桌面右键（新建/粘贴/网络/电源）与图标拖拽照常落到底基。
+   岛那一侧的开关在 island.css 末节（band 布局下 #island-root 不再收起）。 */
+.desk__hero {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--sp-6);
+  text-align: center;
+  pointer-events: none;
+  transition: opacity var(--dur-value) var(--ease-out);   /* W-7：只动 opacity */
+}
+/* 让位：旗子只有一枚（html[data-desk-empty]，desktop.js 的 syncEmpty 写真值），
+   时钟与图标层共用它，JS 不再往组件上另挂一份状态。 */
+html[data-desk-empty="false"] .desk__hero { opacity: 0; }
+/* 纱幔：像素画正中摊开的是那本奶白书页，纸白大字直接压上去会糊在一起。
+   这里不新造色——复用既有的暖炭半透 --scrim-bg（⌘K/模态同款材质），
+   收成一块跟着字号呼吸的椭圆，边缘径向消隐，看不出有一块灰板。 */
+.desk__hero::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(78rem, 94vw);
+  height: min(30rem, 66vh);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, var(--scrim-bg), transparent 76%);
+}
+/* 英雄时钟本体：HH:MM 一行，秒以小档挂在同一基线上（空态桌面唯一会动的字）。
+   批 F7 合同四条逐条落地：字号 = 视口高 22%（--text-hero）、**细字重**
+   （--fw-regular，大字号下 600 会糊成一块黑）、等宽数字不跳（mono 栈 +
+   tabular-nums）、**字距略拉开**（--ls-label 0.08em，负字距在 200px 上会挤在一起）。
+   辅行日期+星期小一号（--text-xl = 28px，随时钟比是 1/7）。 */
+.desk__hero-time {
+  position: relative;
+  font-family: var(--font-mono);
+  font-size: var(--text-hero);
+  font-weight: var(--fw-regular);
+  line-height: var(--lh-hero);
+  letter-spacing: var(--ls-label);
+  font-variant-numeric: tabular-nums;
+  color: var(--c-bg);
+}
+.desk__hero-hm {
+  white-space: nowrap;           /* 大字号下 HH:MM 一旦被折行，整块桌面就塌了 */
+}
+.desk__hero-sec {
+  font-size: 0.2em;              /* em 挂在 --text-hero 上：小屏一起缩，不另设一档 */
+  letter-spacing: var(--ls-label);
+  opacity: 0.62;                 /* 明度阶梯退一档，不引入新色 */
+}
+.desk__hero-date {
+  position: relative;
+  font-family: var(--font-cjk);
+  font-size: var(--text-xl);
+  font-weight: var(--fw-regular);
+  letter-spacing: var(--ls-hero);
+  color: var(--c-bg);
+  opacity: 0.86;
+  /* 字距会在末字后留一格空，整行就左偏半格；补一个同宽的左内边距把它拽回中线。 */
+  padding-left: var(--ls-hero);
+}
+/* 两套传统布局（A 底部任务栏 / B 顶部面板栏）各自已有整屏时钟，英雄时钟只属于
+   band 无外壳布局——同屏两块大时钟是铺面，不是设计。 */
+html[data-desk-layout="win"] .desk__hero,
+html[data-desk-layout="ubuntu"] .desk__hero { display: none; }
+/* 空态里连桌面图标也退场（用户口径「不显示其他的」，而 ~/Desktop 真文件铺在
+   冷色桌面上正是那句「乱」）。开窗即回来，图标层本体一行没动。 */
+html[data-desk-empty="true"] .desk__icons { display: none; }
+
+.desk__surface {
+  position: absolute;
+  inset: 0;
+  z-index: 1;              /* 自造层叠上下文：窗口 z 不外溢 */
+  overflow: hidden;
+  background: transparent; /* 必须透明：兜底纸面已上移到 .desk，糊着就把壁纸整层盖掉了 */
+}
+
+/* 像素场 canvas（deskfx.js）：纯背景，不吃指针（事件由 surface 本体接收）。
+   2026-11-14 用户批复换照片壁纸，像素场退场——deskfx.js 的 PIXEL_FIELD_ENABLED
+   关到 false、注册处不再挂载；本规则与实现一并留着，重新挂载即回老观感。 */
+.desk__fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* 像素光标（2026-09-26 用户点名的 mouse-pointer-2 斜箭造型；
+   三批注收敛：纯描边不填充、32→26px「比图标小一点」、热点随形）：
+   几何已内联进 scripts/gen_cursor_asset.py，hotspot=(5,5)=箭尖。
+   按下换 mouse-pointer-click 放射状款（.desk__surface:active）。
+   只活在壁纸层：窗口 cursor:auto 回系统指针，缩放柄/标题栏各自档位不变。 */
+.desk__surface {
+  cursor: url("../assets/cursor-arrow.png") 5 5, auto;
+}
+.desk__surface:active {
+  cursor: url("../assets/cursor-click.png") 10 10, auto;
+}
+
+/* 全幅薄纱（2026-09-25 用户批注撤磨砂：只留极淡底色，壁纸保持锐利）：
+   垫在壁纸之上、窗口之下。纯静态层，零动画/零 backdrop-filter 成本。 */
+.desk__surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: var(--desk-veil-bg);
+}
+
+/* 眩光遮罩（Dimming Overlay，P3 docx）：纯黑半透纱，压壁纸与薄纱之上、
+   一切窗口/玻璃件之下；批廿一①：档位 = surface 的 data-dim 直接写百分比
+   （关/20/28/35 四档，设置「桌面」分区下拉选择），localStorage edesk.dim
+   存同一个数。切换是用户触发反馈：200ms 淡入淡出。 */
+.desk__surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: #000;
+  opacity: 0;
+  transition: opacity var(--dur-value) var(--ease-out);
+}
+.desk__surface[data-dim="20"]::after { opacity: var(--desk-dim-1); }
+.desk__surface[data-dim="28"]::after { opacity: var(--desk-dim-2); }
+.desk__surface[data-dim="35"]::after { opacity: var(--desk-dim-3); }
+@media (prefers-reduced-motion: reduce) {
+  .desk__surface::after { transition: none; }
+}
+
+/* P3（2026-09-25）：全幅玻璃顶栏退役 —— 时钟/brand/电源/Wi-Fi/任务全部
+   并入居中胶囊 S Bar（island.css 末节，样式随 .island--sbar 走玻璃档）。
+   本文件只剩桌面表、遮罩、Dock、窗口、启动器。 */
+
+/* ---- Dock：悬浮胶囊岛（规范 §五：短小、居中、离底 16px、不横贯） --------- */
+.desk__dock {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  position: absolute;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 2 * var(--sp-4));
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-edge);
+  box-shadow: var(--shadow-glass);
+  z-index: 2;
+}
+.desk__dock-group {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.desk__dock-sep {
+  width: 0;
+  height: 1.75rem;    /* 28px：短于 40px 内容档。病根记录：曾取 --hit-sm=44px 把胶囊撑高，内容显竖向不居中 */
+  border-left: var(--hairline);
+  margin: 0 var(--sp-1);
+  flex: none;
+}
+/* 应用槽：40px 圆钮，hover 抬升 + 淡圆底；开窗后下方实心点（规范 §五.4） */
+.desk__dock-btn {
+  position: relative;
+  width: 2.5rem;
+  height: 2.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--c-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  flex: none;
+  transition: background var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .desk__dock-btn:hover { background: var(--hover-veil); transform: translateY(-2px); }
+}
+/* lucide 图标档位：Dock 22px（缺片时 JS 回退三字母文本，字号随钮继承） */
+.desk__dock-btn .lucide { width: 1.375rem; height: 1.375rem; }
+/* 运行指示（2026-09-26 六修·病根定案）：指示条挂 ::before —— 此前挂
+   ::after 与 [data-tip]:hover::after（components.css tooltip）抢同一伪元素，
+   tooltip 的 padding 漏进指示条，把 1px 发丝线撑成 ~26×11 肉胶囊，
+   历轮「太粗」全是这个冲突，不是 height 数值问题。::after 归还 tooltip：
+   悬停图标上方浮中文小签（"中文只活在 tooltip"设计位）。
+   静息 = 3×3 圆点；悬停拉成 22×1 极细线；active 染 accent。 */
+.desk__dock-btn[data-open]::before {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--c-ink);
+  transition: width var(--dur-fast) var(--ease-out),
+    height var(--dur-fast) var(--ease-out);
+}
+.desk__dock-btn[data-active]::before { background: var(--c-accent); }
+@media (hover: hover) {
+  .desk__dock-btn[data-open]:hover::before { width: 22px; height: 1px; }
+}
+
+/* 运行列表胶囊 chip 已退役（2026-09-26 用户批注：运行窗只以图标下圆点
+   指示，Dock 内不再重复显示；窗口切换收进图标点击与 S Bar 任务位）。 */
+
+/* ---- 窗口：悬浮圆角卡片（大留白 + 柔影，无边框设计） --------------------- */
+.window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  cursor: auto;                /* 像素光标只属于桌面壁纸层：窗口回到系统指针 */
+  background: var(--c-bg);
+  border: 1px solid color-mix(in srgb, var(--c-ink) 12%, transparent);
+  border-radius: var(--radius-window);
+  overflow: hidden;            /* 圆角裁身：body 内容不淌出角 */
+  box-shadow: var(--shadow-lift);
+  min-width: 20rem;            /* 320px，与 wm MIN_W 同值 */
+  min-height: 12.5rem;
+  animation: window-in var(--dur-value) var(--ease-out);
+}
+.window[data-active="true"] {
+  box-shadow: var(--shadow-float);
+  border-color: color-mix(in srgb, var(--c-ink) 18%, transparent);
+}
+
+.window__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 2.5rem;              /* 40px，与 wm BAR_H 同值 */
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+  background: var(--glass-bg); /* P Bar 档：.36 正常混合（docx alpha 阶梯） */
+  border-bottom: var(--hairline);
+  cursor: default;
+  user-select: none;
+  touch-action: none;          /* 指针拖移在触控设备上不被滚动打断 */
+  flex: none;
+}
+.window__title {
+  font-size: var(--text-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--c-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.window[data-active="true"] .window__title { color: var(--c-ink); }
+/* 页签插槽（批㊵②）：App 经 ctx.winTabs 放进来的一排标签，与三颗窗钮同层。
+   空插槽不占位——没用这条通道的 App 一条像素都不动。 */
+.window__tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.window__tabs:empty { display: none; }
+.window__btns {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex: none;
+}
+/* 窗控：单色圆钮（macOS 形态 × Linux 单色纪律，红绿灯三色破四色红线不引入） */
+.window__btn {
+  width: 1.625rem;
+  height: 1.625rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--c-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .window__btn:hover { background: var(--hover-veil); color: var(--c-ink); }
+}
+.window__btn[data-act="close"]:hover { background: color-mix(in srgb, var(--c-ink) 14%, transparent); }
+.window__btn .lucide { width: .8125rem; height: .8125rem; }
+/* 全屏那颗带两颗图形（外扩四角＝进入、内收四角＝退出），按 wm.js 写下的
+   [data-state] 挑一颗——那个值读的是 document.fullscreenElement 而不是点击意图，
+   所以用户按 F11 退出之后钮会自己翻脸，不会还挂着「全屏」那张脸。 */
+.window__btn[data-act="full"] .lucide { display: none; }
+.window__btn[data-act="full"][data-state="off"] .lucide:first-child,
+.window__btn[data-act="full"][data-state="on"] .lucide:last-child { display: inline-block; }
+
+.window__body {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: var(--sp-6);        /* 大内距：让文字在卡片里呼吸（规范 §四.3） */
+  scroll-behavior: smooth;
+}
+/* 铺满豁免（批册⑨ Media）：自绘舞台要的是窗口内净区，纸边内距会把舞台
+   挤小一圈、环的半径合同跟着缩水（原型「外围容器把内容区挤到 10px」那条
+   坑）。JS 侧写 main.dataset.flush，外观仍在这层给（W-0）。 */
+.window__body[data-flush="true"] {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* 八向缩放手柄：贴边的隐形热区 */
+.window__rz { position: absolute; z-index: 1; }
+.window__rz[data-dir=n]  { top: -3px; left: 16px; right: 16px; height: 6px; cursor: n-resize; }
+.window__rz[data-dir=s]  { bottom: -3px; left: 16px; right: 16px; height: 6px; cursor: s-resize; }
+.window__rz[data-dir=e]  { right: -3px; top: 16px; bottom: 16px; width: 6px; cursor: e-resize; }
+.window__rz[data-dir=w]  { left: -3px; top: 16px; bottom: 16px; width: 6px; cursor: w-resize; }
+.window__rz[data-dir=ne] { top: -3px; right: -3px; width: 16px; height: 16px; cursor: ne-resize; }
+.window__rz[data-dir=nw] { top: -3px; left: -3px; width: 16px; height: 16px; cursor: nw-resize; }
+.window__rz[data-dir=se] { bottom: -3px; right: -3px; width: 16px; height: 16px; cursor: se-resize; }
+.window__rz[data-dir=sw] { bottom: -3px; left: -3px; width: 16px; height: 16px; cursor: sw-resize; }
+
+/* 状态：minimized 只隐显，DOM/视图实例/数据订阅全活着 */
+.window[data-state="minimized"] {
+  opacity: 0;
+  transform: scale(0.96);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    visibility 0s linear var(--dur-fast);
+}
+.window[data-state="closing"] {
+  opacity: 0;
+  transform: scale(0.96);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+.window[data-state="maximized"] {
+  /* 几何由 wm.js 按玻璃件避让计算（顶栏下、Dock 上），CSS 只换外观 */
+  border-radius: 0;
+  border: none;
+}
+/* 批㊸③（用户：「窗口还不能调整大小」）：原来这里 display:none 一刀切——全屏窗
+   四边八角全成了死区，只剩标题栏那颗 □ 能出去。wm.js 已改成「抓到边缘即脱离
+   最大化、就地缩放」，手柄就必须还在而且能命中。最大化时 border 为 none、窗体
+   铺满视口（x/y=0，w/h=屏幕），原来的 -3px 外沿整条在视口外点不着，故八角一律
+   归零，把 6px 热区完整收回窗内。 */
+.window[data-state="maximized"] .window__rz[data-dir=n]  { top: 0; }
+.window[data-state="maximized"] .window__rz[data-dir=s]  { bottom: 0; }
+.window[data-state="maximized"] .window__rz[data-dir=e]  { right: 0; }
+.window[data-state="maximized"] .window__rz[data-dir=w]  { left: 0; }
+.window[data-state="maximized"] .window__rz[data-dir=ne] { top: 0; right: 0; }
+.window[data-state="maximized"] .window__rz[data-dir=nw] { top: 0; left: 0; }
+.window[data-state="maximized"] .window__rz[data-dir=se] { bottom: 0; right: 0; }
+.window[data-state="maximized"] .window__rz[data-dir=sw] { bottom: 0; left: 0; }
+/* 有最大化窗口时桌面表整体抬到 Dock（z2）之上：最大化=盖住 Dock（2026-09-25 批注）。
+   批 XZG 收口③：这条只属于「悬浮胶囊 Dock + 顶部状态栏」旧形态——两套传统布局下
+   任务栏/面板栏是工作区边界（z4，且桌面表 inset 已让开它们），永不被窗遮，
+   故 html 带 data-desk-layout 时不再抬升桌面表。 */
+html:not([data-desk-layout]) #shell-view:has(.window[data-state="maximized"]) .desk__surface { z-index: 3; }
+
+@keyframes window-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---- ⌘K 启动器：Spotlight 语法（纱幔 + 悬浮玻璃盒） ---------------------- */
+.launcher-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  background: var(--scrim-bg);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.launcher-backdrop[hidden] { display: none; }
+.launcher {
+  margin-top: 14vh;
+  width: min(34rem, calc(100vw - 2 * var(--sp-4)));
+  animation: launcher-in var(--dur-flip) var(--ease-out);
+}
+.launcher__box {
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-edge);
+  border-radius: var(--radius-window);
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+}
+.launcher__input {
+  display: block;
+  width: 100%;
+  padding: var(--sp-4);
+  background: none;
+  border: none;
+  border-bottom: var(--hairline);
+  color: var(--c-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+}
+.launcher__input:focus { outline: none; }
+.launcher__input::placeholder { color: var(--c-muted); }
+.launcher__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-2);
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.launcher__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--hit-sm);
+  padding: var(--sp-2) var(--sp-3);
+  margin: 0 var(--sp-1);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+.launcher__row[data-active="true"] {
+  /* 2026-12-13：行走位 = 亮一档夜色面板 + 亮字（与 .menu__item 同配方） */
+  background: var(--hover-cream);
+  color: var(--hover-cream-ink);
+}
+.launcher__glyph { width: 1.5rem; flex: none; text-align: center; }
+.launcher__glyph .lucide { width: 1rem; height: 1rem; margin-inline: auto; }
+.launcher__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.launcher__hint { font-size: var(--text-xs); opacity: 0.65; }
+.launcher__empty {
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--c-muted);
+  font-size: var(--text-sm);
+}
+
+@keyframes launcher-in {
+  from { opacity: 0; transform: translateY(-0.5rem) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---- compact 档（手机/掌机竖屏）：窗口铺满 + 只见活动窗 ------------------ */
+html[data-viewport="compact"] .window {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-viewport="compact"] .window__rz,
+html[data-viewport="compact"] .window__btn[data-act="max"] { display: none; }
+/* compact（掌机/手机）：撤全幅薄纱——窗口本就铺满，壁纸不可见，一层白底纯属浪费 */
+html[data-viewport="compact"] .desk__surface::before { display: none; }
+html[data-viewport="compact"] .window[data-active="false"]:not([data-state="minimized"]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 超矮屏（横置掌机）：玻璃件压缩一档 */
+@media (max-height: 25rem) {
+  .desk__dock { padding: 2px var(--sp-1); bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .desk__dock-btn { width: var(--hit-sm); height: var(--hit-sm); }
+}
+
+/* 玻璃降级：不支持 backdrop-filter 或用户省电 → 实色高不透明，层级感靠阴影 */
+@supports not (backdrop-filter: blur(1px)) {
+  .desk__dock, .launcher__box { background: var(--glass-bg-strong); }
+}
+
+/* ---- 桌面底基回执行 .desk__note：批卅Δ 2026-10-04 用户拍板撤除（「创建文件
+   的时候，左上角它会有个字来提示你，把那个字不要提示」）——回执改走全局
+   toast，deskitems.js 同批更新。桌面图标层见文末 .desk__icons 家族。 ----- */
+
+/* ---- 桌面图标层（批卅Б 落地，deskicons.js；批卅Г 加倍改版；规范 §1）--------
+   规格 §1.1（批卅Г 用户拍板 2026-10-04）：tile 整体 48×64 = 图形区 48×48 +
+   文字区 48×16（字号 --text-xs，单行截断，全名在 title）。§1.3：系统图标
+   固定起始位，JS 不给它们开拖拽。
+   §1.4 选中：浅纱 --hover-veil + 银白 --focus-ring 四边全包围图形区（批卅Ц
+   用户第二次点名后由「accent 左缘 2px」改为此形态）。
+   z 7（W-3 对账）：薄纱(5)/眩光遮罩(6)之上、窗口(10 起)之下——桌面调暗不伤
+   图标（Windows Dimming 同语义）。几何（left/top 恒 0）与 data-active/
+   data-dragging/data-cut/data-renaming 由 JS 写，本族管静态外观。
+   层本体 pointer-events:none：空白命中桌面表，桌面右键/左键回执照旧走
+   deskitems/surface；tile 自己吃指针。间距（默认 12px/compact 8px）是布局
+   数学，由 JS 算进 transform，不在这里体现。 */
+.desk__icons {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.desk__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  /* 底板：桌面图标直接压在壁纸上，壁纸有明暗，墨色压在暗区就糊成一片（2026-11-14
+     无头像素取证：24 枚 tile 的字形↔紧邻底 中位对比度最低 1.4:1，AA 要 4.5:1）。
+     试过 --wall-halo 底光：1px 笔画被 3px 高斯摊薄，峰值只剩两三成 alpha，暗区
+     实测仍 1.4~3.4:1，量不到绿灯——改既有玻璃材质 --glass-bg-strong（0.66 档，
+     零新色相），几何仍是 §1.1 的 48×64，只是这层有了底。 */
+  background: var(--glass-bg-strong);
+  font: inherit;
+  color: var(--c-ink);
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* §1.5 吸附/重排归位走 flip 档；拖拽逐帧跟随在 [data-dragging] 撤过渡 */
+  transition: transform var(--dur-flip) var(--ease-out);
+}
+.desk__tile::before {            /* 选中纱罩：只动 opacity，不碰 background 过渡 */
+  content: '';
+  position: absolute;
+  inset: -2px -2px 16px;         /* 罩住 48×48 图形区（四边各松 2px 呼吸），不罩字 */
+  border-radius: var(--radius);
+  background: var(--hover-veil);
+  /* 批卅Ц 用户点名（第二次提）：选中＝银白线框**四边全包围**图形区。
+     旧版只有 `border-left` 一条 accent 竖线（既非全包围、又是侧条装饰）。 */
+  border: var(--focus-ring);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+  pointer-events: none;
+}
+.desk__tile[data-active]::before { opacity: 1; }
+.desk__tile:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.desk__tile-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  color: var(--c-ink);
+}
+.desk__tile-icon svg { width: 48px; height: 48px; display: block; }
+/* md/txt 烘焙位图 .desk__tile-img：批卅Δ 2026-10-04 退役——用户拍板把
+   Editor 的文件类型图标全局铺开（fileicons.js），tile 统一 lucide 描边。 */
+.desk__tile-name {
+  width: 48px;
+  height: 16px;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--c-ink);
+}
+/* 拖拽预览（§1.5）：50% 半透 + 不吃命中（capture 期间事件仍直达本 tile） */
+.desk__tile[data-dragging] {
+  opacity: 0.5;
+  pointer-events: none;
+  transition: none;
+  z-index: 1;                    /* 只在 .desk__icons 层内浮起，不外溢 W-3 */
+}
+.desk__tile[data-cut] { opacity: 0.55; }   /* 剪切源：与 files 行 data-cut 同语义 */
+/* 改名内联输入（批册⑮ 用户点名 2026-10-06）：
+   ①图标保持原状——旧版把 .desk__tile-icon 一并 visibility:hidden，改名时图标消失，
+     用户看到的是「一个框浮在残影上」；现在只藏名字那一行，输入框就顶替它。
+   ②位置＝名字那一行（top 48 = 图标高），不再压在图标上。
+   ③宽度：content 48 + padding 4 + border 4 = 56px 总宽，比 48px 图标两侧各出 4px。
+     上限不是屏幕而是同行邻居——tile 间距 GAP=12（紧凑档 8），tile 宽 48，
+     总宽超过 56 就压到相邻 tile 的命中区；旧版 120px + left:-36px 既压邻居，
+     又把第一列（距屏边 MARGIN=24）整块推到屏外＝用户截图那幕。
+   ④只留一层环：与 .editor__tree-rename（components.css:2327）同口径——accent 边框就是
+     「在编辑」的记号，故撤掉全局 :focus-visible（components.css:293）那层银环；
+     两环同心套在一起＝截图里那圈又粗又蓝。 */
+.desk__tile[data-renaming] .desk__tile-name { visibility: hidden; }
+.desk__tile-rename {
+  position: absolute;
+  top: 48px;
+  left: -4px;
+  width: 48px;
+  height: 18px;
+  padding: 0 2px;
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 18px;
+  text-align: center;
+  color: var(--c-ink);
+  background: var(--c-bg);
+  border: var(--bw-accent) solid var(--c-accent);
+  outline: none;
+  border-radius: var(--radius);
+  cursor: text;
+  /* tile 整块 user-select:none（防拖拽选中文字），输入框里必须还回来，否则点不动光标 */
+  user-select: text;
+  -webkit-user-select: text;
+  z-index: 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk__tile, .desk__tile::before { transition: none; }
+}
+
+/* ============================================================================
+   批 XZG（2026-10-24）· 传统布局骨架 —— 一套 DOM、两副骨，可一键切换并持久化。
+   用户口径：「骨架走传统布局——Windows 和 Ubuntu 两套，可切换；其余观感参考
+   这支片子」（形制范本取定稿预览帧，观感取定稿预览帧）。
+
+   总闸只有一条：**桌面表被裁到工作区**（下面第一段 inset），任务栏/面板栏落在
+   裁掉的那条边上。于是五处避让自动同向：
+     ① 窗口底部避让（desktop.js getInsets 归零，surface 已不含任务栏那 48px）；
+     ② 窗口默认落位与拖移夹取（wm.js bounds/clampGeometry 读的就是这块工作区）；
+     ③ 最大化矩形 = 整块 surface = 工作区，栏体在其外，永不被窗遮（z4 再兜一层）；
+     ④ 顶部状态栏收起后 top=0 —— 窗顶缘一直抬到屏幕边（旧 S Bar 让位随之作废）；
+     ⑤ 桌面图标层按 surface.clientHeight 排行（deskicons.js 原样不改），表被裁短
+        即自动少排一行，图标不再压进任务栏；布局 B 另给 .desk__icons 让出左缘。
+   材质：栏体沿用既有登记面（--glass-bg-strong / --glass-blur / --glass-edge），
+   backdrop-filter 不进 .window__body；状态全走五维（字重/描边/透明度/位移/层级）。
+   ========================================================================== */
+
+/* ---- 总闸：桌面表 = 工作区；栏体所在边补一层纸底，不留缝 ------------------ */
+html[data-desk-layout="win"] .desk__surface { inset: 0 0 var(--shell-safe-b) 0; }
+html[data-desk-layout="ubuntu"] .desk__surface { inset: var(--shell-safe-t) 0 0 var(--shell-dock-w); }
+html[data-desk-layout] .desk { background: var(--c-bg); }
+/* 壁纸层跟随总闸同裁（与桌面表同一块工作区）：批 XZG 的已知取舍原样保留——
+   壁纸不铺到栏体底下，栏背后仍是纸底，玻璃件观感不因换壁纸而变。
+   ⚠ 尺寸坑（2026-11-14 无头实测）：.desk__wall 带着 inset:0，而两幅 <img> 各自
+   width/height:100%——绝对定位下 inset 的 bottom/left 属过度约束会被浏览器直接忽略，
+   光改 inset 壁纸照旧满幅——故这两条用 calc 明确缩掉同一条边，值与上面 surface 的
+   inset 等式。层名同日由 .desk__wallpaper 改为 .desk__wall（一族三件：层 + 底图 + 前图）。 */
+html[data-desk-layout="win"] .desk__wall { height: calc(100% - var(--shell-safe-b)); }
+html[data-desk-layout="ubuntu"] .desk__wall {
+  top: var(--shell-safe-t);
+  left: var(--shell-dock-w);
+  width: calc(100% - var(--shell-dock-w));
+  height: calc(100% - var(--shell-safe-t));
+}
+
+/* ---- 布局 C · 滚动带（2026-11-14 起为缺省）：外壳整体退场 -----------------
+   用户口径：「我们把桌面上的 Dock 栏和顶部的等一切相关组件全都退出去」。
+   退的是**壳**：任务栏/面板栏/托盘/时钟/显示桌面窄条这一族 DOM 仍在 desktop.js
+   里建着（两套传统布局随时可切回），本档只把它们整块隐掉。
+   桌面表不再被任何一边裁短（inset: 0）——带子的轨道净宽因此等于整屏宽，
+   焦点窗居中时左右邻窗各露一条边，点那条边即切窗（wm.js 的 capture pointerdown）。
+   顶部状态栏由 island.css 那条 `html[data-view="app"][data-desk-layout]` 统一收起，
+   本档无需再写一遍。壁纸取满幅：.desk__wall 的 base inset:0 就是答案，
+   这里刻意不覆写（上面那两条 calc 缩边是给 A/B 两档的栏体让位的，C 档没有栏）。 */
+html[data-desk-layout="band"] .desk__surface { inset: 0; }
+html[data-desk-layout="band"] .desk__dock,
+html[data-desk-layout="band"] .desk__panel { display: none; }
+
+/* ---- 栏内新件的缺省态（缺省全隐：旧悬浮胶囊形态一条像素都不动） ---------- */
+.desk__dock-spacer { flex: 1 1 auto; min-width: 0; }
+.desk__dock-btn-label { display: none; }
+.desk__tray, .desk__clock, .desk__showdesk { display: none; }
+.desk__panel { display: none; }
+/* 托盘圆钮（A 的右下角与 B 的面板右端同族）：24px 图标档 */
+.desk__ibtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--c-ink);
+  cursor: pointer;
+  flex: none;
+}
+@media (hover: hover) {
+  .desk__ibtn:hover { background: var(--hover-veil); }
+}
+.desk__ibtn .lucide { width: 1.5rem; height: 1.5rem; }
+.desk__ibtn[data-state="off"] { opacity: 0.55; }   /* 未连接/状态未知：透明度档 */
+
+/* ---- 布局 A · Windows 传统：底部整宽任务栏 ------------------------------- */
+html[data-desk-layout="win"] .desk__dock {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: none;                    /* 撤胶囊的 translateX(-50%) */
+  max-width: none;
+  height: var(--shell-safe-b);          /* 含 safe-area（全局 border-box） */
+  padding: 0 var(--sp-2) env(safe-area-inset-bottom);
+  border: none;
+  border-top: var(--glass-edge);
+  border-radius: 0;                   /* 整宽栏不谈圆角 */
+  background: var(--glass-bg-strong);
+  box-shadow: var(--shadow-lift);
+  z-index: 4;
+  gap: var(--sp-1);
+}
+html[data-desk-layout="win"] .desk__dock-group { gap: 2px; }
+html[data-desk-layout="win"] .desk__dock-sep { height: 1.5rem; margin: 0 var(--sp-1); }
+/* 槽位＝图标 + 文字标签的横条（图标 24 档、标签 11 档单行截断） */
+html[data-desk-layout="win"] .desk__dock-btn {
+  width: auto;
+  height: 2.25rem;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius);
+  font-size: var(--text-xs);
+}
+html[data-desk-layout="win"] .desk__dock-btn .lucide { width: 1.5rem; height: 1.5rem; }
+html[data-desk-layout="win"] .desk__dock-btn-label {
+  display: inline;
+  max-width: 5.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 运行＝图标下细线；激活＝accent 描边 + 下沉 1px + 字重（五维，不新增色相） */
+html[data-desk-layout="win"] .desk__dock-btn[data-open] { background: var(--hover-veil); }
+html[data-desk-layout="win"] .desk__dock-btn[data-open]::before {
+  bottom: 1px;
+  left: var(--sp-2);
+  transform: none;
+  width: calc(100% - var(--sp-4));
+  height: 2px;
+  border-radius: 0;
+}
+html[data-desk-layout="win"] .desk__dock-btn[data-active] {
+  outline: var(--bw-accent) solid var(--c-accent);
+  outline-offset: calc(-1 * var(--bw-accent));
+  transform: translateY(1px);
+  font-weight: var(--fw-semibold);
+}
+html[data-desk-layout="win"] .desk__dock-btn[data-active]::before { background: var(--c-accent); }
+@media (hover: hover) {
+  html[data-desk-layout="win"] .desk__dock-btn[data-open]:hover { transform: none; }
+  html[data-desk-layout="win"] .desk__dock-btn[data-active]:hover { transform: translateY(1px); }
+  html[data-desk-layout="win"] .desk__dock-btn[data-open]:hover::before { height: 2px; }
+}
+/* 右端：托盘组 + 两行右对齐时钟 + 最右「显示桌面」窄条 */
+html[data-desk-layout="win"] .desk__tray { display: flex; align-items: center; gap: 2px; }
+html[data-desk-layout="win"] .desk__clock {
+  display: grid;
+  justify-items: end;
+  align-content: center;
+  line-height: var(--lh-tight);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  padding: 0 var(--sp-1);
+  color: var(--c-ink);
+}
+html[data-desk-layout="win"] .desk__clock-time { font-weight: var(--fw-semibold); }
+html[data-desk-layout="win"] .desk__clock-date { color: var(--c-muted); }
+html[data-desk-layout="win"] .desk__showdesk {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 60%;
+  padding: 0;
+  background: none;
+  border: none;
+  border-left: var(--hairline);
+  cursor: pointer;
+  flex: none;
+  margin-left: var(--sp-1);
+}
+@media (hover: hover) {
+  html[data-desk-layout="win"] .desk__showdesk:hover { background: var(--hover-veil); }
+}
+.desk__showdesk-mark {
+  display: block;
+  width: var(--bw-accent);
+  height: 100%;
+  background: var(--c-muted);
+  opacity: 0.6;
+}
+/* 掌机/手机竖屏：整宽栏收成一排纯图标（标签与窄条让位） */
+html[data-viewport="compact"][data-desk-layout="win"] .desk__dock-btn-label { display: none; }
+html[data-viewport="compact"][data-desk-layout="win"] .desk__dock-btn { width: 2.5rem; padding: 0; }
+html[data-viewport="compact"][data-desk-layout="win"] .desk__showdesk { display: none; }
+
+/* ---- 布局 B · Ubuntu 传统：顶部整宽面板栏 + 左侧竖排 Dock ---------------- */
+html[data-desk-layout="ubuntu"] .desk__panel {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;   /* 正中那一格永远在屏幕中轴上 */
+  align-items: center;
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--shell-safe-t);
+  padding: env(safe-area-inset-top) var(--sp-2) 0;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-bottom: var(--glass-edge);
+  box-shadow: var(--shadow-lift);
+}
+.desk__panel-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  padding: 0 var(--sp-3);
+  background: none;
+  border: none;
+  border-radius: var(--radius-pill);
+  color: var(--c-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .desk__panel-btn:hover { background: var(--hover-veil); }
+}
+.desk__panel-act { justify-self: start; }
+.desk__panel-mid { text-align: center; }
+.desk__panel-clock {
+  font-size: var(--text-xs);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--c-ink);
+}
+.desk__panel-tray { display: flex; align-items: center; gap: 2px; justify-self: end; }
+/* Dock 转竖排：面板栏之下、屏底之上，40px 圆角方钮一列 */
+html[data-desk-layout="ubuntu"] .desk__dock {
+  flex-direction: column;
+  left: 0;
+  top: var(--shell-safe-t);
+  bottom: 0;
+  right: auto;
+  transform: none;
+  width: var(--shell-dock-w);
+  max-width: none;
+  height: auto;
+  padding: var(--sp-2) 0;
+  gap: var(--sp-1);
+  border: none;
+  border-right: var(--glass-edge);
+  border-radius: 0;
+  background: var(--glass-bg-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-lift);
+  z-index: 4;
+  align-items: center;
+  overflow: hidden auto;
+}
+html[data-desk-layout="ubuntu"] .desk__dock-group {
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+html[data-desk-layout="ubuntu"] .desk__dock-btn {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius);      /* 圆角方钮（内容件 10px 档） */
+}
+html[data-desk-layout="ubuntu"] .desk__dock-btn .lucide { width: 1.5rem; height: 1.5rem; }
+html[data-desk-layout="ubuntu"] .desk__dock-btn--start { order: 9; margin-top: auto; }
+html[data-desk-layout="ubuntu"] .desk__dock-sep {
+  width: 1.5rem;
+  height: 0;
+  border-left: none;
+  border-top: var(--hairline);
+  margin: var(--sp-1) 0;
+}
+/* 任务栏那三件（托盘/时钟/显示桌面窄条）在 B 里由面板栏接管，整件隐去 */
+html[data-desk-layout="ubuntu"] .desk__dock-spacer,
+html[data-desk-layout="ubuntu"] .desk__tray,
+html[data-desk-layout="ubuntu"] .desk__clock,
+html[data-desk-layout="ubuntu"] .desk__showdesk { display: none; }
+/* 运行指示＝图标左缘一条短横（Ubuntu Dock 语法，收在钮内侧，不撞 tooltip） */
+html[data-desk-layout="ubuntu"] .desk__dock-btn[data-open]::before {
+  top: 50%;
+  bottom: auto;
+  left: 2px;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 1.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--c-ink);
+}
+html[data-desk-layout="ubuntu"] .desk__dock-btn[data-active] {
+  background: var(--hover-veil);
+  box-shadow: inset 0 0 0 var(--bw-accent) var(--c-accent);
+}
+html[data-desk-layout="ubuntu"] .desk__dock-btn[data-active]::before { background: var(--c-accent); }
+@media (hover: hover) {
+  html[data-desk-layout="ubuntu"] .desk__dock-btn:hover { transform: none; }
+  html[data-desk-layout="ubuntu"] .desk__dock-btn[data-open]:hover::before {
+    width: 3px;
+    height: 1.25rem;
+  }
+}
+/* 避让⑤续：竖排 Dock 占住的左缘，桌面图标层整层让开（tile 定位是 left:0 +
+   transform，改层的 inset 即全层平移，deskicons.js 一行不动） */
+html[data-desk-layout="ubuntu"] .desk__icons { left: var(--shell-dock-w); }

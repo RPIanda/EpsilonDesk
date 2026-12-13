@@ -1,0 +1,198 @@
+/* ============================================================================
+   edesk v2 · term-tabs.css — 「Terminal」标签条与分屏的专用登记册
+   （第廿五轮 2026-10-25：值全部取自逆向 Tabby 真身，不再自拟候选；甲乙丙丁戊
+    五个手写候选作废，取证结论见真按键与样式记录）。
+
+   本册在 components.css 之后加载，用层叠覆盖既有 .term-tabs__* / .term-split* /
+   .term-pane* 的观感值，这样「逆向 Tabby 的样式」与「分屏宿主改动」两条并行
+   工作流不必同抢 components.css。W-0 口径不变：JS 用到的类名必须落在
+   web/desk/css/ 任一册里，本册算全局册之一。
+
+   2026-11-15 批复 B 之后本册的范围：顶栏页签条撤走，tab.el／.term-tabs__list／
+   __tab／__name／__x 这些节点在 JS 里不再创建，对应规则（下面的来源 1·2·3·5
+   那几条页签几何与关闭钮）随之删除。**来源清单本身留着不动**——它是逆向取证的
+   原始记录，不是「还没做」的待办；哪天要恢复页签形态，值与出处都在这一页。
+   如今本册只管：分屏钮（来源 6·7）、分屏几何（8·9·10）、窗格（11·12）。
+
+   取证通道（本机没装 Tabby、桌面版逆向不可行、GitHub raw 全灭）：
+   只用 unpkg 单向直拉 npm 发布物 tabby-core / tabby-terminal / tabby-local
+   @1.0.231-nightly.0 的 dist/index.js。发布物是 webpack 编译产物，但产物里
+   同时内嵌 ① `___CSS_LOADER_EXPORT___.push([module.id,"…"])` 的编译后 CSS、
+   ② 内嵌 sourcemap 的 sourcesContent（＝原始 SCSS 与 pug 模板全文），
+   ③ `./src/configDefaults.yaml` 的默认配置。三者交叉核对后取值，
+   所以本册的数既能指回真实拉到的文件，也带得上「来自编译产物反推」的口径。
+   路径写法：tabby-<pkg>@<ver> :: webpack 模块名（= 仓库内 src 相对路径）。
+
+   红线自觉（Tabby 是深色主题、自带一整套 --theme-* 与 bootstrap --bs-* 色值，
+   撞「全局只有 --c-bg/--c-ink/--c-accent/--c-muted 四支」）：色值一概不搬，
+   只搬几何／间距／状态表达方式；rgba(0,0,0,α) 一律换算成 color-mix(--c-ink α)，
+   因为深色壳层 --c-ink 本身就是亮字（#c0caf5），换算是等价的、不新增色相。
+   不符我方档位（圆角 --radius|--radius-window|--radius-pill、字号 --text-* 阶、
+   间距 --sp-* 阶）的原值，就近取整并在行尾注释留原值。
+   ========================================================================== */
+
+/* ---- 逐条值来源（版本统一 1.0.231-nightly.0；还原方式见文件头） ----------
+   1. 标签条／页签通高 38px —— tabby-core :: src/components/appRoot.component.scss
+      `--tabs-height: calc(38px * var(--spaciness))`；src/configDefaults.yaml
+      `appearance.spaciness: 1` ⇒ 缺省态就是 38px。Tabby 的页签在 .tab-bar 里
+      是 align-items 默认 stretch ⇒ 页签＝整条条高，不是悬空的小胶囊。
+   2. 单页签基宽 200px、`flex: 1000 1 200px`、内距 `0 10px`、`min-width: 0`、
+      `overflow: hidden` —— tabby-core :: src/components/tabHeader.component.scss
+      `:host`（`$tabs-height: 38px` 同文件，与 1 互相印证）。
+   3. 省略号策略：只有 `.name` 一个盒子吃收缩，`white-space: nowrap` +
+      `text-overflow: ellipsis` + `min-width: 0`；完整标题走 ngbTooltip
+      （pug 模板 `[ngbTooltip]="tab.customTitle || tab.title"`），不靠原生 title。
+   4. 激活／非激活／未读／拆分中 四态 —— 全部来自 tabHeader.component.scss +
+      src/scss/main.scss（编译产物 cssblock#16）：
+      · 非激活：`color: var(--theme-fg-more-2)`（次级字）＋透明底；
+      · 激活：`tab-header.active { background: var(--body-bg); color: var(--theme-fg) }`
+        ＝活动页签并回窗口体底色 ＋ `.current-tab-indicator`
+        `top:0; left:0; right:0; height:2px`（通宽顶缘条，不是内缩一段）；
+      · 未读／有活动：`.activity-indicator` `bottom:4px; left:10px; right:10px;
+        height:2px; opacity:.2`，且 `.active` 时 `display:none`（两态互斥）；
+        我方无「未读」数据源 ⇒ 本册不落地（见取证结论表 E6）；
+      · 拆分中：Tabby 不在页签上打标记，而是窗格层用明度区分
+        （splitTab.component.scss `split-tab > .child { opacity:.75 }`、
+        `.focused { opacity:1 }`、`.minimized { opacity:.1 }`）⇒ 采纳前两条（E7）。
+   5. 关闭钮出现时机与命中区 —— tabHeader.component.scss `.buttons` /
+      `.buttons button`：容器 `position:absolute; top:2px; right:3px; height:100%;
+      opacity:0`，`:host:hover .buttons { opacity:1; transition:.25s opacity }`
+      ⇒ 只有 hover 才现身（活动页签本身不点亮），单颗 26×26px、
+      圆角 `26/6 ≈ 4.33px`、glyph `font-size:20px`；pug 里关闭＝`&times;` 文本，
+      左边还有一颗 tab-options（⋮）钮。中键（which===2）松开＝关页签。
+   6. 栏内功能钮（新建／分屏这类）＝ Tabby 的 `.btn-tab-bar` ——
+      appRoot.component.scss：`height: var(--tabs-height)`（通高）、
+      `padding: 0 12px`、`border-radius: 0`、`border-bottom: 2px solid transparent`、
+      `transition: .125s all ease-out`、`font-size:12px` 大写粗体（我方无文字标签）；
+      main.scss：`hover { background: rgba(0,0,0,.125) }`、`active { .25 }`。
+      位置：pug 模板里 `.tab-bar` 的子序是 inset → .tabs → 左 btn-group →
+      **.btn-space（flex:1 的空白拖拽区）** → 右 btn-group → window-controls，
+      而「新建终端」plus 钮是 tabby-local :: src/index.ts ButtonProvider 提供的
+      ToolbarButton ⇒ 落在右侧 btn-group＝**贴着条尾、不紧跟最后一个页签**。
+   7. 禁用态透明度 .5 —— tabby-core :: src/components/toggle.component.scss
+      `:host.disabled { opacity: .5 }`（Tabby 全桌禁用控件统一档，替换我方旧 .4）。
+   8. 分屏分隔条 —— tabby-core :: src/components/splitTabSpanner.component.scss
+      `:host.h { width:10px; margin-left:-5px }`、`:host.v { height:10px;
+      margin-top:-5px }` ⇒ **热区 10px、靠负 margin 不占布局**；
+      src/scss/main.scss `split-tab-spanner { background: rgba(0,0,0,.1) }`
+      `&:hover, &.active { background: rgba(0,0,0,.2) }` ⇒ 静止 10%／按住·划过 20%，
+      且**没有任何「把手」图形**（旧稿那条 2×22px 药丸是自拟，撤掉）。
+      splitTabSpanner.component.ts：`marginOffset = -5`、`dblclick → reset()`
+      （双击＝回到均分）、拖拽钳制 `±0.1`（configDefaults.yaml
+      `terminal.paneResizeStep: 0.1`）⇒ 属行为，本册不动宿主逻辑，只登记观感。
+   9. 分屏窗格焦点态＝明度 1 / .75 —— splitTab.component.scss（见 4）。
+  10. 页签左右 `1px solid transparent` 占位边 ＋ `.tabs` 之间无 gap ——
+      main.scss `tab-header { border-left/right: 1px solid transparent }`；
+      appRoot.component.scss `.tab-bar > .tabs { flex: 0 1 auto; min-width: 0 }`
+      无 gap ⇒ 一排是 flush 的，间距来自每颗自己的内距。
+  11. 字号与字体族 —— main.scss `$font-size-base: 14rem/16`（14px）、
+      `$font-family-sans-serif: "Source Sans Pro"`（无衬线壳层）；
+      tabHeader 不覆写字号 ⇒ 页签文字＝14px，与我方 --text-sm 同值（不动）；
+      壳层无衬线＝我方 --font-ui（.window__bar 已继承，不动）。
+      `.btn-tab-bar` 的 12px 只作用于**带文字的**栏内钮，我方两颗是纯图标 ⇒ 不采纳。
+  12. 右键菜单项集合（证据在案，属行为不改）—— tabContextMenu.ts：
+      CommonOptions(weight -1)＝Rename / Duplicate / Color▸ / Save layout as profile；
+      Profiles(weight 10)；TabManagement(weight 99)＝Close / Close other tabs /
+      Close tabs to the right / Close tabs to the left / Split▸(Right,Down,Left,Up)；
+      TaskCompletion＝Current process（disabled）/ Notify when done☑ / Notify on
+      activity☑；tabby-terminal :: tabContextMenu.ts(weight -10, 1)＝Copy / Paste /
+      Show toolbar / Copy current path / Focus all tabs / Focus all panes。
+      默认按键（configDefaults.yaml）：split-right `Ctrl-Shift-S`、
+      split-bottom `Ctrl-Shift-D`、pane-maximize `Ctrl-Alt-Enter`、
+      pane-nav-* `Ctrl-Alt-方向`、close-pane 无默认键。
+  13. 明确不搬的 Tabby 值：`.child.maximized { backdrop-filter: blur(10px) }`
+      （红线禁 .window__body 内模糊）、`splitTabDropZone` 的拖放预览层（我方无
+      拖放）、`transition: .125s all` 与 `transition: background`（红线只许
+      transform/opacity/clip-path 过渡，故本册把这些过渡撤成 none）。
+     ------------------------------------------------------------------------ */
+
+/* ==== ① 一排 flush：间距来自内距，不来自 gap（来源 10） ================== */
+.term-tabs {
+  gap: 0;                       /* Tabby `.tabs` 无 gap */
+}
+
+/* ②③④（页签几何／激活态／页签关闭钮）整段随顶栏页签条一起撤走
+   ——2026-11-15 批复 B：会话清单只留左侧 SESSIONS 一栏，term-tabs.js 里
+   tab.el／list 那套节点不再创建，规则留着就是死钩子。清单那一侧的画法
+   （选中、关闭钮、焦点环）在 term-full.css 的 .termfull__srow / __sclose。
+   本册从 ⑤ 起只管还活着的两颗钮与分屏几何。 */
+
+/* ==== ⑤ 栏内分屏钮＝Tabby 的 .btn-tab-bar（来源 6·7） ==================== */
+.term-tabs__split {
+  width: auto;
+  min-width: 2.25rem;
+  height: 2.375rem;             /* 通高＝--tabs-height（原值直取），不再 26px 小圆钮 */
+  padding: 0 var(--sp-3);       /* 原值 12px，恰与我方 --sp-3 同档 */
+  border-radius: var(--radius); /* 原值 0 */
+  border-bottom: var(--bw-accent) solid transparent;   /* 原值 2px transparent，hover 换色 */
+  transition: none;             /* Tabby 原值 `.125s all`／`transition: background`
+                                   撞红线（只许过渡 transform/opacity/clip-path）⇒ 撤过渡 */
+}
+@media (hover: hover) {
+  .term-tabs__split:hover {
+    background: color-mix(in srgb, var(--c-ink) 12%, transparent);   /* 原值 rgba(0,0,0,.125) */
+    color: var(--c-ink);
+  }
+}
+.term-tabs__split:active {
+  background: color-mix(in srgb, var(--c-ink) 25%, transparent);     /* 原值 rgba(0,0,0,.25) */
+}
+.term-tabs__split[disabled] {
+  opacity: 0.5;                 /* 来源 7：Tabby 全桌禁用控件 .5，替换旧 .4 */
+  background: transparent;
+}
+
+/* ==== ⑥ 分屏分隔条：10px 热区、静止 10%／激活 20%、无把手（来源 8） ====== */
+.term-split__gutter {
+  background: color-mix(in srgb, var(--c-ink) 10%, transparent);    /* rgba(0,0,0,.1) */
+  transition: none;              /* 撤掉 components.css 的 background 过渡（红线） */
+}
+/* 布局盒仍 6px（= JS 的 GUTTER_PX，几何合同不改），热区靠 ::after 左右／上下
+   各外扩 2px ⇒ 6+2+2＝10px，正是 Tabby 的 `.h/.v` 10px；Tabby 用负 margin，
+   我方用同宽的伪元素，效果一致而不改宿主布局。旧稿那条 2×22px 药丸撤掉。 */
+.term-split[data-dir="row"] > .term-split__gutter::after {
+  left: -2px;
+  right: -2px;
+  top: 0;
+  bottom: 0;
+  width: auto;
+  height: auto;
+  transform: none;
+  border-radius: 0;
+  background: transparent;
+}
+.term-split[data-dir="col"] > .term-split__gutter::after {
+  left: 0;
+  right: 0;
+  top: -2px;
+  bottom: -2px;
+  width: auto;
+  height: auto;
+  transform: none;
+  border-radius: 0;
+  background: transparent;
+}
+.term-split__gutter[data-drag="true"] {
+  background: color-mix(in srgb, var(--c-ink) 20%, transparent);    /* rgba(0,0,0,.2) */
+}
+@media (hover: hover) {
+  .term-split__gutter:hover {
+    background: color-mix(in srgb, var(--c-ink) 20%, transparent);
+  }
+}
+/* 键盘焦点（Tabby 的 spanner 无 tabindex，我方 JS 给了）：加一圈内描边 */
+.term-split__gutter:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--c-ink) 20%, transparent);
+  box-shadow: inset 0 0 0 var(--bw-accent) var(--c-accent);
+}
+
+/* ==== ⑦ 拆分中的窗格：非焦点压到 .75（来源 4·9，Tabby 的真表达方式） ===== */
+.term-split[data-panes="2"] .term-pane {
+  transition: opacity var(--dur-fast) var(--ease-out);   /* 只过渡 opacity，合规 */
+}
+.term-split[data-panes="2"] .term-pane[data-focus="false"] {
+  opacity: 0.75;                /* splitTab.component.scss `.child` 原值 */
+}
+/* `.minimized`（.1）与 `.maximized`（blur+shadow+radius 10）不落地：
+   宿主没有这两个状态的数据源，且 blur 撞 .window__body 内禁模糊的红线。 */

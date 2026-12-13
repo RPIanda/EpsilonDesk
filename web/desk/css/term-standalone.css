@@ -1,0 +1,189 @@
+/* ============================================================================
+   edesk · term-standalone.css —— 终端独立审查页（web/desk/term.html）的壳样式。
+
+   只管这一页自己的骨架：顶栏（ctx.winTabs 的落点）、审查清单、挂载点的高度链。
+   终端本体、多标签、观感接线（data-ely-theme / --term-*）一概不在这里重写——
+   那是 components.css 与 term-tabs.css 的活，本册只补这一页自己的骨架。
+   （原先为「设置齿轮」写的那一节随 2026-12-05 那轮整族删除一起没了。）
+   **不改任何既有 css 文件**（2026-11-14 用户划的范围）。
+
+   纪律：
+   · W-1.1 值全取 tokens.css 的档位（间距 sp 族、字号 text 族、颜色 c 族，
+     外加 radius 与 border 两族）。注释里不写令牌名后的星号加斜杠组合——
+     那是块注释的终止符，会让紧随其后的第一条规则整段被解析器吃掉（实锤：
+     本页高度链第一次就是这么哑掉的）。
+     必须留原值处逐行注释；不新增令牌、不写色值字面量（W-0 四色冻结）。
+   · 只被 html[data-standalone="term"] 命中：桌面壳（index.html）不写这个属性，
+     本册一条规则都渗不进既有页面。
+   · 高度用 html → body → .termso 三段 100% 送下来，不写 100vh（R5，同 git-ui.css
+     的独立页那一段）。
+   ========================================================================== */
+
+/* ---- ① 高度链与页面骨架 -------------------------------------------------- */
+html[data-standalone="term"],
+html[data-standalone="term"] > body {
+  height: 100%;
+}
+html[data-standalone="term"] > body {
+  margin: 0;                    /* 浏览器默认 8px：本册不引 layout.css（那是桌面壳的
+                                   三视图切换层），故自己清掉，同 git-ui.css 独立页段 */
+  background: var(--c-bg);
+  color: var(--c-ink);
+  overflow: hidden;             /* 整页不滚：滚动归终端输出区自己管 */
+}
+.termso {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- ② 顶栏：插槽的家（桌面壳里是 .window__tabs，这里换成整页宽） --------
+   高度对齐 term-tabs.css 的 2.375rem（Tabby --tabs-height 38px 取证来源 1），
+   与桌面壳那条标题栏同档，审查页与真窗看到的几何才是同一套。 */
+.termso__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 2.375rem;
+  padding: 0 var(--sp-3);
+  border-bottom: var(--border-thin);
+  background: var(--c-bg);
+}
+.termso__brand {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  color: var(--c-accent);
+  white-space: nowrap;
+}
+/* ctx.winTabs('terminal', node) 的落点。2026-11-15 批复 B 撤掉顶栏页签条、
+   2026-12-05 又撤掉标题栏那颗齿轮，所以现在没有任何一方往里塞东西：
+   :empty 那条把它整个隐藏，顶栏只剩品牌 + 状态 + 连接读数三格。
+   插槽本身保留——它是 ctx 契约的一条，term-tabs.js 撤退时还要调 winTabs(null)。 */
+.termso__slot {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.termso__slot:empty { display: none; }
+/* ctx.winTitle 的原文落点：批十八起终端状态不占窗底一条，只「说给窗口标题」，
+   独立页的标题就是 document.title —— 这里同时抄一份在眼前，免得审查时去盯标签页。 */
+.termso__status {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--c-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* WS 传输态（conn.onState 的原样读数）：与终端会话态是两件事，分两格写，
+   不拿「连接已恢复」冒充「会话已开」。 */
+.termso__conn {
+  margin: 0;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: var(--ls-label);
+  color: var(--c-muted);
+}
+
+/* ---- ③ 审查清单：折叠着不占行高，展开时封顶可滚，终端永远还有地方 --------- */
+.termso__check {
+  flex: none;
+  border-bottom: var(--border-thin);
+  padding: var(--sp-1) var(--sp-3);
+}
+.termso__check-sum {
+  font-size: var(--text-xs);
+  letter-spacing: var(--ls-label);
+}
+.termso__cks {
+  margin: var(--sp-2) 0 0;
+  padding: 0 0 0 var(--sp-4);
+  max-height: min(24rem, 45svh);   /* 展开后不许把终端挤没：超出就清单自己滚 */
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr));  /* 336px 一档，一行两条 */
+  gap: var(--sp-1) var(--sp-4);
+  font-size: var(--text-xs);
+}
+.termso__ck {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.termso__ck-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--c-ink);
+}
+/* 键位与出处都是「数据」不是正文：等宽、次级色，与 code 的全局配方一致 */
+.termso__ck-key {
+  flex: none;
+  font-family: var(--font-mono);
+  color: var(--c-muted);
+  white-space: nowrap;
+}
+.termso__ck-src {
+  flex: none;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.termso__check-note {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--text-xs);
+  line-height: var(--lh-base);
+  color: var(--c-muted);
+}
+
+/* ---- ④ 未登录 / 服务不可达的诚实话 ---------------------------------------
+   .notice 是 display:flex —— 会压死 UA 的 [hidden]（components.css:571 同款事故），
+   故下面这条必须配对存在。 */
+.termso__gate {
+  flex: none;
+  padding: var(--sp-2) 0;
+}
+.termso__gate[hidden] { display: none; }
+.termso__gate a {
+  color: var(--c-accent);
+  text-decoration: underline;
+}
+.termso__gate a:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* ---- ⑤ 终端挂载点 --------------------------------------------------------
+   .termstage 是 position:absolute; inset:0（components.css:1525），桌面壳里当
+   定位父级的是 `.window__body:has(> .termstage)`，那条选择式在本页不成立
+   （本页没有窗口），故这一层必须由本册钉成相对定位 + 有确定高度的 flex 末段。
+   少这一句，term.js 的 fit() 量到 0 高、会自锁在初始 24 行（批册 2026-10-06 那条坑）。 */
+.termso__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+/* createTerminalTabs 自己写 main.dataset.flush（铺满、撤纸边内距的口径），
+   桌面壳里吃这条的是 .window__body[data-flush]（desktop.css:266），这里接手。 */
+.termso__stage[data-flush="true"] {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* ---- ⑥ 浮层落点（本节已空） ----------------------------------------------
+   原来这里给右上角的 toast 栈下移一条顶栏，免得压住状态读数；
+   2026-12-05 用户下令撤掉通知浮层，.toasts 一族随 toast.js 一起没了，这条微调随之作废。 */
+
+.termso__noscript {
+  margin: var(--sp-4);
+  color: var(--c-accent);
+  font-size: var(--text-sm);
+}

@@ -1,0 +1,33 @@
+# edesk-kiosk.service - L3 local screen: labwc + WebKitGTK renderer.
+# Skipped silently (ConditionFailed, no failure state) on headless boxes:
+# this realises the spec rule "no GTK/WebKitGTK -> L3 off, L4 only".
+# Design: docs/specs/2026-09-18-edesk-boot-wifi-backend.md section 1.3.
+
+[Unit]
+Description=edesk local screen (L3 kiosk)
+After=edesk.service
+BindsTo=edesk.service
+# The renderer is worthless without the service it points at.
+ConditionPathExists=/dev/dri/card0
+ConditionPathExists=/usr/bin/labwc
+ConditionEnvironment=DISPLAY
+
+[Service]
+Type=simple
+# Kiosk seat owned by the service user; labwc runs DRM/Wayland directly.
+Environment=XDG_RUNTIME_DIR=/run/edesk/seat
+Environment=PYTHONUNBUFFERED=1
+# Compositing off saves tens of MB of scanout/GPU buffers on small boards.
+Environment=WEBKIT_DISABLE_COMPOSITING_MODE=1
+ExecStartPre=/bin/install -d -m 0700 -o edesk -g edesk /run/edesk/seat
+ExecStart=/usr/bin/python3 -m edesk.backends.renderer_webkitgtk --url http://127.0.0.1:8080
+WorkingDirectory=/var/lib/edesk
+Environment=PYTHONPATH=/usr/lib/edesk/src
+User=edesk
+Group=edesk
+Slice=edesk.slice
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target

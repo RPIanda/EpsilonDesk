@@ -1,0 +1,18 @@
+# edesk.slice - resource envelope for every edesk process.
+# Design: docs/specs/2026-09-18-edesk-boot-wifi-backend.md section 2.
+# MemoryHigh is a throttle line (kernel reclaims inside the group);
+# MemoryMax is the hard ceiling - the OOM killer may only ever pick
+# victims inside this slice, never the rest of the system.
+# Smaller boards override with a drop-in:
+#   systemctl edit edesk.slice   ->  MemoryMax=256M
+[Unit]
+Description=edesk resource slice
+Before=slices.target
+
+[Slice]
+MemoryAccounting=yes
+MemoryHigh=288M
+MemoryMax=320M
+CPUAccounting=yes
+TasksAccounting=yes
+TasksMax=256

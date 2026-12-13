@@ -1,0 +1,87 @@
+/* edesk · css/keys-probe.css — 按键取证页的观感（keys.html 唯一样式册）。
+   黑底白字、大号等宽：这页是在掌机上边按键边看的，读数必须一眼读得清。
+   数字沿用项目那套等宽口径，不引额外字体（页内不许有内联样式，CSP script-src 'self'
+   同样管着 style，故全部走本文件）。 */
+
+:root {
+  --kp-bg: #000;
+  --kp-fg: #fff;
+  --kp-dim: #9a9a9a;
+  --kp-line: #2a2a2a;
+  --kp-hit: #6ee7a0;
+  --kp-miss: #ffb86b;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; background: var(--kp-bg); color: var(--kp-fg); }
+
+body {
+  font: 15px/1.55 ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+  min-height: 100vh;
+  padding: 1rem 1.25rem 3rem;
+}
+
+.kp__head { border-bottom: 1px solid var(--kp-line); padding-bottom: .75rem; }
+.kp__title { margin: 0 0 .35rem; font-size: 1.35rem; letter-spacing: .06em; }
+.kp__hint { margin: 0; color: var(--kp-dim); font-size: .85rem; }
+.kp__hint b { color: var(--kp-miss); font-weight: 600; }
+
+/* 当前这枚键的规范串：最大的一行，按下去就看到它跳。 */
+.kp__now { padding: 1rem 0; border-bottom: 1px solid var(--kp-line); }
+.kp__combo {
+  font-size: 2.25rem; line-height: 1.15; letter-spacing: .02em;
+  word-break: break-all;
+}
+.kp__combo[data-state="hit"] { color: var(--kp-hit); }
+.kp__combo[data-state="miss"] { color: var(--kp-miss); }
+.kp__meta { color: var(--kp-dim); font-size: .85rem; margin-top: .5rem; min-height: 1.4em; }
+
+.kp__panel { margin-top: 1.25rem; }
+.kp__sub { margin: 0 0 .5rem; font-size: .8rem; font-weight: 600; color: var(--kp-dim); letter-spacing: .08em; }
+
+.kp__list { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+/* 分组标题：清单按「谁可能抢这一把」分四段，标题不占格子。 */
+.kp__group {
+  margin: 1rem 0 .25rem; font-size: .75rem; font-weight: 600;
+  color: var(--kp-dim); letter-spacing: .04em;
+}
+.kp__item {
+  display: grid; grid-template-columns: 11rem minmax(0, 1fr) 13rem; gap: 1rem; align-items: baseline;
+  border: 1px solid var(--kp-line); border-radius: .4rem; padding: .5rem .7rem;
+}
+.kp__item[data-state="got"] { border-color: var(--kp-hit); }
+.kp__item[data-state="got"] .kp__s { color: var(--kp-hit); }
+.kp__item[data-state="none"] .kp__s { color: var(--kp-dim); }
+.kp__k { font-weight: 600; }
+.kp__expect { color: var(--kp-dim); font-size: .8rem; }
+.kp__s { text-align: right; font-size: .85rem; }
+/* 窄屏（掌机竖屏）三段挤不下：预期那一行退到键名下面。 */
+@media (max-width: 56rem) {
+  .kp__item { grid-template-columns: 10rem minmax(0, 1fr); }
+  .kp__expect { grid-column: 1 / -1; order: 3; }
+}
+.kp__count { font-weight: 400; color: var(--kp-fg); margin-left: .75rem; }
+.kp__copy {
+  float: right; background: #141414; color: var(--kp-fg); border: 1px solid var(--kp-line);
+  border-radius: .4rem; padding: .3rem .7rem; font: inherit; font-size: .8rem; cursor: pointer;
+}
+.kp__copy:hover { border-color: var(--kp-hit); }
+.kp__warn { margin: 0 0 .75rem; color: var(--kp-dim); font-size: .8rem; }
+.kp__warn b { color: var(--kp-miss); font-weight: 600; }
+kbd {
+  font: inherit; background: #141414; border: 1px solid var(--kp-line);
+  border-radius: .25rem; padding: 0 .3rem;
+}
+
+.kp__rows { list-style: none; margin: 0; padding: 0; font-size: .8rem; color: var(--kp-dim); }
+.kp__rows li { border-left: 2px solid var(--kp-line); padding: .15rem 0 .15rem .6rem; }
+.kp__rows li:first-child { color: var(--kp-fg); border-left-color: var(--kp-hit); }
+
+.kp__foot {
+  margin-top: 2rem; border-top: 1px solid var(--kp-line); padding-top: .75rem;
+  color: var(--kp-dim); font-size: .75rem;
+}
+.kp__src { margin: 0 0 .4rem; }
+.kp__src b { color: var(--kp-fg); font-weight: 600; }
+.kp__src a { color: var(--kp-hit); text-decoration: underline; }

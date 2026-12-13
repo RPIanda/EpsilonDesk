@@ -1,0 +1,48 @@
+BOXING — 授权记录（随件入库，逐字保留原文）
+================================================================================
+
+字体：BOXING, Regular
+设计者：Tano Veron
+原始发布页：https://befonts.com/boxing-font.html
+字由条目（用户选定入口）：https://www.hellofont.cn/font-detail?fontid=6314
+发布日期（BeFonts 页面所载）：Jul 31, 2017 · Format: TTF, OTF · 241 glyphs
+
+一、官方包内自带的授权文件 Befonts-License.txt，全文两行，逐字如下：
+
+    License: Commercial Use Allowed
+    Link: https://befonts.com/boxing-font.html
+
+二、BeFonts 发布页正文原文（英文，逐字）：
+
+    BOXING is free for personal and commercial use. Please download and enjoy,
+    or can search more similar fonts on befonts.
+    Designer: Tano Veron
+    License: Commercial Use Allowed
+
+三、字由页对同一字体的标注：授权类型「免费商用」，字库品牌「其它品牌」。
+
+四、需要留档的一处矛盾（不替任何一方遮）：第三方镜像站「求字体网」
+   (https://www.qiuziti.com/download?id=98c74a012f10376458a47f63276bac73)
+   抓走的同名包内 README 写的是：
+
+       You may use this version of 'BOXING' for personal use.
+       For commercial use, you need to donate via Pay...
+
+   该文本与原作者发布页（第 一、二 条）直接冲突。本仓库以**原作者发布页与官方包内
+   授权文件**为准：个人 + 商用均免费。镜像站那段是第三方转载时的自加说明，来源不明，
+   此处只作记录，不作为依据。
+
+五、字体文件自身的嵌入许可位：OS/2.fsType = 0x0004（Editable Embedding），
+   即允许嵌入使用，故本仓库以 @font-face 内嵌不违反该位。
+
+六、本仓库实际入库的是什么：
+   - 文件：boxing-400.woff2（3032 字节）
+   - 来源：官方包内的 boxing.ttf（小写为实心的那一枚）。官方包里另有
+     boxing-striped.ttf，逐字形比对过 241 个字形：两版**只有 26 个小写字母不同**
+     （striped 版小写带横纹），大写、数字、冒号完全一致。顶部状态栏只用数字与冒号，
+     故只入一枚。
+   - 子集：只保留 `0-9`、`:`、空格共 12 个码位（含 .notdef 共 13 个字形），
+     因为本项目只把它喂给时钟 HH:MM 与日历数字（2026-11-28 用户明令
+     「这个只单独应用在时钟和日历」）。字母不在子集里，是有意为之，不是漏配；
+     日后若要给拉丁文字用，需重新从官方 boxing.ttf 子集化。
+   - 中文字形：本字体不含任何中文字形（「年/月/日/星期」一律走字体栈回退）。

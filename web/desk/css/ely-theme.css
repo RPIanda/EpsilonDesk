@@ -1,0 +1,413 @@
+/* 生成物，别手改：python scripts/gen_ely_themes.py
+   色值唯一来源 = web/desk/assets/ely/themes/*（sha256 等于上游仓库）；
+   回对校验 = python scripts/gen_ely_themes.py --check（tests/test_ely_themes.py 也钉）。
+   生效开关 = 元素上的 data-ely-theme 属性：没挂时本文件一条规则都不改我方现有观感；
+   挂在 <html> 上＝全局，挂在设置页预览卡上＝只喂那一张卡（自定义属性继承）。 */
+
+/* ---- 字体：上游 assets/fonts/* 四个 TTF，按字节 vendored ---------------------
+   上游 MONO = "JetBrains Mono"（view.rs:43），ICONS = "JetBrainsMono Nerd Font Mono"
+   （view.rs:40，私用区字形走它，paint.rs:189–214）。包里**没有** plain Regular，
+   正体 400 就是 Nerd Font Mono Regular——照搬，不拿系统的 IBM Plex 顶。 ---- */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url('../assets/ely/fonts/JetBrainsMonoNerdFontMono-Regular.ttf') format('truetype');
+  font-weight: 400; font-style: normal; font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url('../assets/ely/fonts/JetBrainsMono-Bold.ttf') format('truetype');
+  font-weight: 700; font-style: normal; font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url('../assets/ely/fonts/JetBrainsMono-Italic.ttf') format('truetype');
+  font-weight: 400; font-style: italic; font-display: block;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url('../assets/ely/fonts/JetBrainsMono-BoldItalic.ttf') format('truetype');
+  font-weight: 700; font-style: italic; font-display: block;
+}
+@font-face {
+  font-family: "JetBrainsMono Nerd Font Mono";
+  src: url('../assets/ely/fonts/JetBrainsMonoNerdFontMono-Regular.ttf') format('truetype');
+  font-weight: 400; font-style: normal; font-display: block;
+}
+
+/* ---- chrome 派生（chrome.rs:21–55）：share 全是 fg/c 的占比，写死在公式里 -------
+   ⚠️ 混合空间系推断（gpui Hsla::mix 不可核），口径见 scripts/gen_ely_themes.py 头注。 ---- */
+[data-ely-theme] {
+  --ely-surface: var(--ely-bg);
+  --ely-on-accent: var(--ely-bg);
+  --ely-fg2: var(--ely-fg);
+  --ely-accent: var(--ely-fg);            /* chrome.rs:36 accent = fg，不是彩色 */
+  --ely-tooltip-fg: var(--ely-fg);
+  --ely-focus: var(--t-4);                /* :39 focus = ansi[4] */
+  --ely-link: var(--t-12);                /* :40 link = ansi[12] */
+  --ely-success: var(--t-2);
+  --ely-warning: var(--t-3);
+  --ely-danger: var(--t-1);
+  --ely-info: var(--t-4);
+  --ely-selection: color-mix(in srgb, transparent 60%, var(--ely-sel-bg));  /* selection.alpha(0.4) */
+  --ely-sunken: color-mix(in srgb, var(--ely-bg) 97.0%, var(--ely-fg));
+  --ely-overlay: color-mix(in srgb, var(--ely-bg) 93.0%, var(--ely-fg));
+  --ely-hover: color-mix(in srgb, var(--ely-bg) 90.0%, var(--ely-fg));
+  --ely-active: color-mix(in srgb, var(--ely-bg) 85.0%, var(--ely-fg));
+  --ely-border: color-mix(in srgb, var(--ely-bg) 86.0%, var(--ely-fg));
+  --ely-border-strong: color-mix(in srgb, var(--ely-bg) 74.0%, var(--ely-fg));
+  --ely-fg-muted: color-mix(in srgb, var(--ely-bg) 20.0%, var(--ely-fg));
+  --ely-fg-subtle: color-mix(in srgb, var(--ely-bg) 38.0%, var(--ely-fg));
+  --ely-fg-disabled: color-mix(in srgb, var(--ely-bg) 64.0%, var(--ely-fg));
+  --ely-accent-hover: color-mix(in srgb, var(--ely-bg) 15.0%, var(--ely-fg));
+  --ely-tooltip-bg: color-mix(in srgb, var(--ely-bg) 80.0%, var(--ely-fg));
+  --ely-rail: color-mix(in srgb, var(--ely-bg) 94.0%, var(--ely-fg));
+  --ely-success-subtle: color-mix(in srgb, var(--ely-bg) 82%, var(--t-2));
+  --ely-warning-subtle: color-mix(in srgb, var(--ely-bg) 82%, var(--t-3));
+  --ely-danger-subtle: color-mix(in srgb, var(--ely-bg) 82%, var(--t-1));
+  --ely-info-subtle: color-mix(in srgb, var(--ely-bg) 82%, var(--t-4));
+}
+/* chart[8]（chrome.rs:53–55）与 syntax 表（:57–71）留作 E4 设置页取色用。 */
+
+/* ---- 12 款 vendored 主题：按上游 THEMES 顺序 ---- */
+
+[data-ely-theme="catppuccin-mocha"] {
+  /* 源 web/desk/assets/ely/themes/catppuccin-mocha（逐字节等于上游） */
+  --ely-bg: #1e1e2e;
+  --ely-fg: #cdd6f4;
+  --ely-cursor: #f5e0dc;
+  --ely-cursor-text: #1e1e2e;
+  --ely-sel-bg: #f5e0dc;
+  --ely-sel-fg: #1e1e2e;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #45475a;
+  --t-1: #f38ba8;
+  --t-2: #a6e3a1;
+  --t-3: #f9e2af;
+  --t-4: #89b4fa;
+  --t-5: #f5c2e7;
+  --t-6: #94e2d5;
+  --t-7: #bac2de;
+  --t-8: #585b70;
+  --t-9: #f7aec2;
+  --t-10: #c2ecbf;
+  --t-11: #fcd682;
+  --t-12: #aeccfc;
+  --t-13: #f398da;
+  --t-14: #b1eae1;
+  --t-15: #a6adc8;
+  --ely-dark: 1;
+}
+
+[data-ely-theme="catppuccin-macchiato"] {
+  /* 源 web/desk/assets/ely/themes/catppuccin-macchiato（逐字节等于上游） */
+  --ely-bg: #24273a;
+  --ely-fg: #cad3f5;
+  --ely-cursor: #f4dbd6;
+  --ely-cursor-text: #24273a;
+  --ely-sel-bg: #f4dbd6;
+  --ely-sel-fg: #24273a;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #494d64;
+  --t-1: #ed8796;
+  --t-2: #a6da95;
+  --t-3: #eed49f;
+  --t-4: #8aadf4;
+  --t-5: #f5bde6;
+  --t-6: #8bd5ca;
+  --t-7: #b8c0e0;
+  --t-8: #5b6078;
+  --t-9: #f2a7b2;
+  --t-10: #bde3b0;
+  --t-11: #f4e3c1;
+  --t-12: #adc5f7;
+  --t-13: #f493da;
+  --t-14: #a5ded6;
+  --t-15: #a5adcb;
+  --ely-dark: 1;
+}
+
+[data-ely-theme="catppuccin-frappe"] {
+  /* 源 web/desk/assets/ely/themes/catppuccin-frappe（逐字节等于上游） */
+  --ely-bg: #303446;
+  --ely-fg: #c6d0f5;
+  --ely-cursor: #f2d5cf;
+  --ely-cursor-text: #303446;
+  --ely-sel-bg: #f2d5cf;
+  --ely-sel-fg: #303446;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #51576d;
+  --t-1: #e78284;
+  --t-2: #a6d189;
+  --t-3: #e5c890;
+  --t-4: #8caaee;
+  --t-5: #f4b8e4;
+  --t-6: #81c8be;
+  --t-7: #b5bfe2;
+  --t-8: #626880;
+  --t-9: #eda0a2;
+  --t-10: #b9dba2;
+  --t-11: #ecd7ae;
+  --t-12: #adc2f3;
+  --t-13: #f38ed8;
+  --t-14: #98d2ca;
+  --t-15: #a5adce;
+  --ely-dark: 1;
+}
+
+[data-ely-theme="catppuccin-latte"] {
+  /* 源 web/desk/assets/ely/themes/catppuccin-latte（逐字节等于上游） */
+  --ely-bg: #eff1f5;
+  --ely-fg: #4c4f69;
+  --ely-cursor: #dc8a78;
+  --ely-cursor-text: #eff1f5;
+  --ely-sel-bg: #dc8a78;
+  --ely-sel-fg: #eff1f5;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #bcc0cc;
+  --t-1: #d20f39;
+  --t-2: #40a02b;
+  --t-3: #df8e1d;
+  --t-4: #1e66f5;
+  --t-5: #ea76cb;
+  --t-6: #179299;
+  --t-7: #5c5f77;
+  --t-8: #acb0be;
+  --t-9: #e7103f;
+  --t-10: #46b02f;
+  --t-11: #e49931;
+  --t-12: #3878f6;
+  --t-13: #ef95d7;
+  --t-14: #19a1a8;
+  --t-15: #6c6f85;
+  --ely-dark: 0;
+}
+
+[data-ely-theme="tokyo-night"] {
+  /* 源 web/desk/assets/ely/themes/tokyo-night（逐字节等于上游） */
+  --ely-bg: #1a1b26;
+  --ely-fg: #c0caf5;
+  --ely-cursor: #c0caf5;
+  --ely-cursor-text: #15161e;
+  --ely-sel-bg: #33467c;
+  --ely-sel-fg: #c0caf5;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #15161e;
+  --t-1: #f7768e;
+  --t-2: #9ece6a;
+  --t-3: #e0af68;
+  --t-4: #7aa2f7;
+  --t-5: #bb9af7;
+  --t-6: #7dcfff;
+  --t-7: #a9b1d6;
+  --t-8: #414868;
+  --t-9: #f7768e;
+  --t-10: #9ece6a;
+  --t-11: #e0af68;
+  --t-12: #7aa2f7;
+  --t-13: #bb9af7;
+  --t-14: #7dcfff;
+  --t-15: #c0caf5;
+  --ely-dark: 1;
+}
+
+[data-ely-theme="dracula"] {
+  /* 源 web/desk/assets/ely/themes/dracula（逐字节等于上游） */
+  --ely-bg: #282a36;
+  --ely-fg: #f8f8f2;
+  --ely-cursor: #f8f8f2;
+  --ely-cursor-text: #282a36;
+  --ely-sel-bg: #44475a;
+  --ely-sel-fg: #ffffff;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #21222c;
+  --t-1: #ff5555;
+  --t-2: #50fa7b;
+  --t-3: #f1fa8c;
+  --t-4: #bd93f9;
+  --t-5: #ff79c6;
+  --t-6: #8be9fd;
+  --t-7: #f8f8f2;
+  --t-8: #6272a4;
+  --t-9: #ff6e6e;
+  --t-10: #69ff94;
+  --t-11: #ffffa5;
+  --t-12: #d6acff;
+  --t-13: #ff92df;
+  --t-14: #a4ffff;
+  --t-15: #ffffff;
+  --ely-dark: 1;
+}
+
+[data-ely-theme="nord"] {
+  /* 源 web/desk/assets/ely/themes/nord（逐字节等于上游） */
+  --ely-bg: #2e3440;
+  --ely-fg: #d8dee9;
+  --ely-cursor: #eceff4;
+  --ely-cursor-text: #282828;
+  --ely-sel-bg: #eceff4;
+  --ely-sel-fg: #4c566a;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #3b4252;
+  --t-1: #bf616a;
+  --t-2: #a3be8c;
+  --t-3: #ebcb8b;
+  --t-4: #81a1c1;
+  --t-5: #b48ead;
+  --t-6: #88c0d0;
+  --t-7: #e5e9f0;
+  --t-8: #596377;
+  --t-9: #bf616a;
+  --t-10: #a3be8c;
+  --t-11: #ebcb8b;
+  --t-12: #81a1c1;
+  --t-13: #b48ead;
+  --t-14: #8fbcbb;
+  --t-15: #eceff4;
+  --ely-dark: 1;
+}
+
+[data-ely-theme="gruvbox-dark"] {
+  /* 源 web/desk/assets/ely/themes/gruvbox-dark（逐字节等于上游） */
+  --ely-bg: #282828;
+  --ely-fg: #ebdbb2;
+  --ely-cursor: #ebdbb2;
+  --ely-cursor-text: #282828;
+  --ely-sel-bg: #665c54;
+  --ely-sel-fg: #ebdbb2;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #282828;
+  --t-1: #cc241d;
+  --t-2: #98971a;
+  --t-3: #d79921;
+  --t-4: #458588;
+  --t-5: #b16286;
+  --t-6: #689d6a;
+  --t-7: #a89984;
+  --t-8: #928374;
+  --t-9: #fb4934;
+  --t-10: #b8bb26;
+  --t-11: #fabd2f;
+  --t-12: #83a598;
+  --t-13: #d3869b;
+  --t-14: #8ec07c;
+  --t-15: #ebdbb2;
+  --ely-dark: 1;
+}
+
+[data-ely-theme="rose-pine"] {
+  /* 源 web/desk/assets/ely/themes/rose-pine（逐字节等于上游） */
+  --ely-bg: #191724;
+  --ely-fg: #e0def4;
+  --ely-cursor: #e0def4;
+  --ely-cursor-text: #191724;
+  --ely-sel-bg: #403d52;
+  --ely-sel-fg: #e0def4;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #26233a;
+  --t-1: #eb6f92;
+  --t-2: #31748f;
+  --t-3: #f6c177;
+  --t-4: #9ccfd8;
+  --t-5: #c4a7e7;
+  --t-6: #ebbcba;
+  --t-7: #e0def4;
+  --t-8: #6e6a86;
+  --t-9: #eb6f92;
+  --t-10: #31748f;
+  --t-11: #f6c177;
+  --t-12: #9ccfd8;
+  --t-13: #c4a7e7;
+  --t-14: #ebbcba;
+  --t-15: #e0def4;
+  --ely-dark: 1;
+}
+
+[data-ely-theme="solarized-light"] {
+  /* 源 web/desk/assets/ely/themes/solarized-light（逐字节等于上游） */
+  --ely-bg: #fdf6e3;
+  --ely-fg: #657b83;
+  --ely-cursor: #657b83;
+  --ely-cursor-text: #eee8d5;
+  --ely-sel-bg: #eee8d5;
+  --ely-sel-fg: #586e75;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #073642;
+  --t-1: #dc322f;
+  --t-2: #859900;
+  --t-3: #b58900;
+  --t-4: #268bd2;
+  --t-5: #d33682;
+  --t-6: #2aa198;
+  --t-7: #bbb5a2;
+  --t-8: #002b36;
+  --t-9: #cb4b16;
+  --t-10: #586e75;
+  --t-11: #657b83;
+  --t-12: #839496;
+  --t-13: #6c71c4;
+  --t-14: #93a1a1;
+  --t-15: #fdf6e3;
+  --ely-dark: 0;
+}
+
+[data-ely-theme="one-light"] {
+  /* 源 web/desk/assets/ely/themes/one-light（逐字节等于上游） */
+  --ely-bg: #f9f9f9;
+  --ely-fg: #2a2c33;
+  --ely-cursor: #bbbbbb;
+  --ely-cursor-text: #ffffff;
+  --ely-sel-bg: #d0dffc;
+  --ely-sel-fg: #2a2c33;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #000000;
+  --t-1: #de3e35;
+  --t-2: #3f953a;
+  --t-3: #d2b67c;
+  --t-4: #2f5af3;
+  --t-5: #950095;
+  --t-6: #3f953a;
+  --t-7: #bbbbbb;
+  --t-8: #000000;
+  --t-9: #de3e35;
+  --t-10: #3f953a;
+  --t-11: #d2b67c;
+  --t-12: #2f5af3;
+  --t-13: #a00095;
+  --t-14: #3f953a;
+  --t-15: #ffffff;
+  --ely-dark: 0;
+}
+
+[data-ely-theme="kanagawa-wave"] {
+  /* 源 web/desk/assets/ely/themes/kanagawa-wave（逐字节等于上游） */
+  --ely-bg: #1f1f28;
+  --ely-fg: #dcd7ba;
+  --ely-cursor: #dcd7ba;
+  --ely-cursor-text: #1f1f28;
+  --ely-sel-bg: #dcd7ba;
+  --ely-sel-fg: #1f1f28;
+  /* ANSI 0..15：上游 palette 原值，不派生、不改明度带 */
+  --t-0: #090618;
+  --t-1: #c34043;
+  --t-2: #76946a;
+  --t-3: #c0a36e;
+  --t-4: #7e9cd8;
+  --t-5: #957fb8;
+  --t-6: #6a9589;
+  --t-7: #c8c093;
+  --t-8: #727169;
+  --t-9: #e82424;
+  --t-10: #98bb6c;
+  --t-11: #e6c384;
+  --t-12: #7fb4ca;
+  --t-13: #938aa9;
+  --t-14: #7aa89f;
+  --t-15: #dcd7ba;
+  --ely-dark: 1;
+}
+
+
+/* ---- 上游内置两款 ely-dark / ely-light：2026-11-21 做减法从清单删掉 --------------
+   它们的 16+6 色住在未随附的 ely_gpui_component 里，核不到就不编；
+   于是本文件只写有值的 12 款，一款不落空、也不需要「色值待核」的占位观感。 ---- */
+

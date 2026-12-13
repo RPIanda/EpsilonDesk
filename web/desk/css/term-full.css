@@ -1,0 +1,281 @@
+/* ============================================================================
+   edesk v2 · term-full.css — 完整形态终端外壳的登记册（配 term-full.js）
+
+   两栏：左 Sessions（定宽、不可拖）+ 中央终端舞台。右栏 Git|Files 抽屉整族退役
+   （2026-11-21「做减法」）：抽屉宽、分段控件、面板槽位、贴边右竖条一并撤下。
+
+   色一律走 `var(--ely-*, var(--c-*))` 双口径（W-0，JS 里一个色值都没有）。
+   `data-ely-theme` 现在同时挂在 `<html>`（ely-settings.js 的 paintGlobal），
+   所以侧栏、标题栏、终端吃的是同一份主题色——整窗跟主题这一条已落实，
+   不再是「只级联到 .termstage」。
+
+   几何档位：原型 30px 栏头 / 26px 钮 / 12·11px 两行文字 → 就近落我方
+   rem 档（1.875rem / 1.625rem / --text-xs），原值逐条留在行尾。
+   ========================================================================== */
+
+.termfull {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  --sessions-w: 15rem;     /* 原值 --col-s:240px，定宽且**不可拖**（用户 2026-11-13 拍板） */
+}
+
+.termfull__col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* ---- 左：Sessions ---------------------------------------------------------
+   .col--sessions{flex:0 0 240px; background:var(--sunken); border-right:1px solid} */
+.termfull__sessions {
+  flex: 0 0 var(--sessions-w);
+  background: var(--ely-sunken, var(--hover-veil));
+  border-right: var(--bw-thin) solid var(--ely-border, var(--c-muted));
+}
+.termfull[data-sessions="off"] .termfull__sessions { display: none; }
+
+/* ---- 中：终端舞台的座（.termstage 是 absolute，靠这一层定位） -------------- */
+.termfull__center {
+  position: relative;
+  flex: 1 1 0%;
+  background: var(--ely-bg, transparent);
+}
+
+/* ---- 折叠后的贴边竖条：再展开只靠它 + 一条键位，不藏进任何二级菜单 ---------- */
+.termfull__rail {
+  flex: 0 0 1.625rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: var(--sp-1);
+  background: var(--ely-sunken, var(--hover-veil));
+}
+.termfull__rail[hidden] { display: none; }
+.termfull__rail--left { border-right: var(--bw-thin) solid var(--ely-border, var(--c-muted)); }
+
+/* ---- 栏头（原型 .chead：高 30px、gap 6、内距 0 8、11px 次级字） ------------ */
+.termfull__chead {
+  flex: 0 0 1.875rem;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);        /* 原值 6px → 4px 档 */
+  padding: 0 var(--sp-2);
+  font-size: var(--text-xs);
+  letter-spacing: var(--ls-label);
+  color: var(--ely-fg-subtle, var(--c-muted));
+  user-select: none;
+}
+.termfull__grow { flex: 1 1 auto; }
+.termfull__ctitle { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.termfull__scount { flex: none; font-variant-numeric: tabular-nums; opacity: .8; }
+
+/* ---- 栏头/竖条里的方钮（26×26，与 .window__btn 同档） --------------------- */
+.termfull__ibtn {
+  flex: none;
+  width: 1.625rem;
+  height: 1.625rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ely-fg-muted, var(--c-muted));
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .termfull__ibtn:hover { background: var(--ely-hover, var(--hover-veil)); color: var(--ely-fg, var(--c-ink)); }
+}
+.termfull__ibtn:active { background: var(--ely-active, var(--c-muted)); }
+.termfull__ibtn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--bw-accent));
+}
+/* 新建会话撞到配额上限（term-full.js 的 syncAddState）：这一颗是撤掉顶栏 + 之后
+   新建的唯一入口，禁用态必须看得见——明度降到 .5（与 .term-tabs__split[disabled]
+   同档）＋ 底缘一条 accent 虚线（电传语汇「此路不通」）。原生 title 在 Chrome 里
+   几乎量不到，不能只靠它说话。 */
+.termfull__ibtn[disabled] { opacity: .5; cursor: default; }
+@media (hover: hover) {
+  .termfull__ibtn[disabled]:hover { background: none; color: var(--ely-fg-muted, var(--c-muted)); }
+}
+.termfull__ibtn[data-max="true"] {
+  box-shadow: inset 0 calc(-1 * var(--bw-accent)) 0 0 var(--c-accent);
+}
+
+/* 抽屉开关的图形自绘：一个框 + 靠某一侧的一条实心带（＝◧）。
+   不进图标库——库是白名单制，新增件要先过预览页（.term-tabs__split-mark 同口径）。 */
+.termfull__mark {
+  display: block;
+  position: relative;
+  width: .8125rem;
+  height: .625rem;
+  border: var(--bw-thin) solid currentColor;
+  border-radius: var(--radius);
+}
+.termfull__mark::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: .3125rem;
+  background: currentColor;
+  opacity: .55;
+}
+.termfull__mark[data-side="left"]::after { left: 1px; }
+
+/* ---- Sessions 列表（原型 .slist/.srow：两行、hover 反色、选中压深） -------- */
+.termfull__slist {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--sp-1);
+}
+.termfull__srow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);        /* 两行之间原值 2px → 4px 档 */
+  padding: var(--sp-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.termfull__srow + .termfull__srow { margin-top: var(--sp-1); }
+@media (hover: hover) {
+  .termfull__srow:hover { background: var(--ely-hover, var(--hover-veil)); }
+}
+/* 选中态走 aria-selected：真值只有一处（term-full.js 渲染时写），画法吃它。 */
+.termfull__srow[aria-selected="true"] { background: var(--ely-active, var(--hover-veil)); }
+.termfull__srow:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--bw-accent));
+}
+.termfull__sname {
+  /* 原值 12px → --text-xs（11px）；活动行加粗，靠字重不靠新色 */
+  font-size: var(--text-xs);
+  font-weight: var(--fw-regular);
+  color: var(--ely-fg, var(--c-ink));
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-right: 1.625rem;   /* 给右上角那颗关闭钮让位 */
+}
+.termfull__srow[aria-selected="true"] .termfull__sname { font-weight: var(--fw-semibold); }
+/* 就地改名（2026-11-15 撤掉弹窗）：这颗 input 顶掉的正是上面那一格 .termfull__sname，
+   所以字号/颜色/右侧给关闭钮让的位子都照它抄，只多一条边框＋内距表明「正在改这一行」。
+   字重这里写 regular 是把「活动行加粗」那条规则就地抹平：加粗在编辑态会挪动光标位，
+   而输入框里的文字要跟点击前一模一样才对得上（同 .termfull__sname 的宽度口径）。 */
+.termfull__sedit {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--fw-regular);
+  color: var(--ely-fg, var(--c-ink));
+  background: var(--ely-sunken, transparent);
+  border: var(--bw-thin) solid var(--ely-border-strong, var(--c-muted));
+  border-radius: var(--radius);
+  padding: 0 var(--sp-1);
+  padding-right: 1.625rem;
+}
+.termfull__sedit:focus { outline: var(--focus-ring); outline-offset: calc(-1 * var(--bw-accent)); }
+.termfull__sedit::selection { background: var(--ely-hover, var(--hover-veil)); }
+.termfull__sdir {
+  font-size: var(--text-xs);
+  color: var(--ely-fg-subtle, var(--c-muted));
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  direction: rtl;            /* 长路径从头截会看不到叶子目录，反向省略号截左边 */
+  text-align: left;
+  padding-right: 1.625rem;
+}
+.termfull__sclose {
+  position: absolute;
+  top: 50%;
+  right: var(--sp-1);
+  transform: translateY(-50%);
+  width: 1.25rem;            /* 原值 20×20 */
+  height: 1.25rem;
+  display: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ely-fg-subtle, var(--c-muted));
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+.termfull__srow:hover .termfull__sclose,
+.termfull__srow:focus-within .termfull__sclose { display: grid; }
+@media (hover: hover) {
+  .termfull__sclose:hover { background: var(--ely-active, var(--hover-veil)); color: var(--ely-fg, var(--c-ink)); }
+}
+.termfull__sempty {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-2);
+  font-size: var(--text-xs);
+  color: var(--ely-fg-disabled, var(--c-muted));
+}
+.termfull__sempty[hidden] { display: none; }
+
+/* ==== 设置真值落到**真终端**（自 ely-settings.css 搬来，2026-12-05） ==================
+   口径与 ely-theme.css 同一条纪律：JS 一个色值都不写。
+     · 配色 = .termstage 上挂 data-ely-theme，那一族 --ely-* 与 --t-0..15 由 CSS
+       级联下来（终端里的 ANSI 色就是这么换血的，不是前端挑色）；
+     · 连续量 = --term-size / --term-lh / --term-pad-x / --term-pad-y /
+       --term-opacity / --term-font 六个自定义属性，消费点在 components.css 的
+       .term__out / .term__line / .term__cur，那边写的默认值＝本改动之前的原样；
+     · 枚举量 = data-term-cursor / -blink / -ligatures 三个属性选择器。
+   没挂上（后端没上线／非 admin）时，下面每一条都不成立，终端观感一条不改——
+   这是 ely-theme.css 开头立的总纪律，这里照抄。
+   ⚙ 那颗齿轮与「终端设置」浮层 2026-12-05 整族删除（用户「不太符合这个主题」），
+   这一族消费点留下：设置真值仍从主机侧刷到终端上。 */
+.termstage[data-ely-theme] .term__out {
+  color: var(--ely-fg);
+  border-color: var(--ely-border);
+  background: color-mix(in srgb, var(--ely-bg) var(--term-opacity, 100%), transparent);
+}
+.termstage[data-ely-theme] .term__out ::selection {
+  background: var(--ely-selection);
+  color: var(--ely-sel-fg);
+}
+/* 连字：上游 ligatures 开关（appearance.rs）。我方默认关（电传字体的 fi/fl 会
+   把「find」这类词连成一格，破坏「一格一列」的合同），开了才放开。 */
+.termstage[data-term-ligatures="true"] .term__line { font-variant-ligatures: normal; }
+.termstage[data-term-blink="false"] .term__cur { animation: none; }
+/* 光标四形（appearance.rs:142 起的 CursorStyle）。
+   ⚠️ 诚实登记一处做不到：上游 block 是**实心块 + 那一格字形换成 cursor-text**，
+   我方光标是叠在网格上的独立绝对定位 <i>，改不了底下那个字符的颜色——除非渲染
+   时给光标格包一层 span（那是 term.js 的活，本批没做）。这里用 42% 实底 + 描边，
+   看得见块、也不把用户正在打的字藏掉。 */
+.termstage[data-term-cursor="block"] .term__cur {
+  border: var(--bw-thin) solid var(--ely-cursor, var(--c-accent));
+  background: color-mix(in srgb, var(--ely-cursor, var(--c-accent)) 42%, transparent);
+}
+.termstage[data-term-cursor="bar"] .term__cur {
+  width: 2px;                     /* 细条贴格左沿：--cur-x 本来就是那一格的 x */
+  border: 0;
+  background: var(--ely-cursor, var(--c-accent));
+}
+.termstage[data-term-cursor="underline"] .term__cur {
+  border: 0;
+  border-bottom: var(--bw-thin) solid var(--ely-cursor, var(--c-accent));
+  background: transparent;
+}
+.termstage[data-term-cursor="hollow"] .term__cur {
+  border: var(--bw-thin) solid var(--ely-cursor, var(--c-accent));
+  background: transparent;
+}

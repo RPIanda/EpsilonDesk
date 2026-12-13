@@ -1,0 +1,19 @@
+{
+  "name": "EpsilonDesk",
+  "short_name": "eDesk",
+  "description": "轻量 Linux 桌面替代 · 本机控制面板",
+  "lang": "zh-Hans",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#1a1b26",
+  "icons": [
+    { "src": "./assets/pixicons/edesk.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./assets/pixicons/edesk-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any" },
+    { "src": "./assets/pixicons/edesk-256.png", "sizes": "256x256", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

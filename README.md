@@ -1,0 +1,176 @@
+# EpsilonDesk
+
+[English](README.en.md) | 中文
+
+EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）是一个自包含的轻量级 **Web 桌面**：一个小型 Python 服务加一套零构建的原生前端，在浏览器里提供窗口管理、终端和系统控制，背后连接一台真实机器。
+
+它面向无头 Linux 服务器、低内存单板机与掌机，也适合作为 Homelab 的本地控制台；在 Windows 上可直接运行，便于开发与调试。整套前端不依赖 npm、打包器或 CDN，后端只使用 Python 标准库与一个 HTTP/WebSocket 库。
+
+## 核心能力
+
+### Web 桌面
+
+- **滚动带窗口管理**：窗口不叠放、不自由拖拽，而是排成一条可横向滚动的带子；焦点窗口停在屏幕中央，两侧露出邻窗边缘，点击或滚动即可切换。带子有跟手拖拽、惯性与弹簧吸附，窄屏自动收为单窗铺满。
+- **顶部状态栏**：胶囊状状态栏，集中显示时钟、Wi-Fi、供电与系统资源，展开后可执行网络与电源操作。
+- **外观**：照片壁纸、12 款内置配色主题（Catppuccin、Tokyo Night、Dracula、Nord、Gruvbox、Rosé Pine 等）；主题包可为单个主题绑定壁纸、字体与终端配色，并同步生成 xterm 与 code-server 色表。
+
+### 终端
+
+- **真实 PTY**：Linux/POSIX 使用原生 PTY，Windows 使用 ConPTY；不是命令回放或伪终端模拟。
+- **多会话**：一个窗口内最多 6 个终端会话，带左侧会话栏、标签重命名、关闭确认与全屏模式。
+- **交互细节**：终端搜索、括号粘贴保护、输入法组合门控、按字符宽度精确排版、滚动回看与 WebSocket 实时流。
+- **命令审计**：解析 OSC 133 语义标记，记录命令开始、结束与退出码，写入审计日志。
+- **独立终端页**：`/desk/term.html` 提供不进入桌面壳的整页终端，便于审查与排障。
+
+### 应用集成
+
+桌面可以把本机 TUI 程序作为独立窗口拉起，统一使用同一套终端渲染与窗口壳：
+
+| 应用 | 用途 |
+| --- | --- |
+| Terminal | 内置完整终端 |
+| Spark | 音乐播放 |
+| PNANA | 文本编辑器 |
+| Lazygit | Git 版本管理 |
+| Yazi | 文件管理器 |
+| fzf | 模糊查找 |
+| Glow | Markdown 文档浏览 |
+| btop | 资源监视 |
+
+这些程序不随仓库分发，桌面只调用系统 `PATH` 上的命令（`sparkplayer`、`lazygit`、`yazi` 等）。一键安装时加 `--with-tui` 即可按发行版安装缺失项；也可以单独运行安装引导：
+
+```bash
+./install.sh --with-tui               # 安装服务，并安装缺失的 TUI 应用
+python3 scripts/install.py            # 交互：检查缺失项并询问是否安装
+python3 scripts/install.py --dry-run  # 只看会执行哪些命令
+python3 scripts/install.py --without-tui  # 只看状态与手动安装指引
+```
+
+脚本会按发行版选择 `apt` / `dnf` / `pacman` / `zypper`，Windows 使用 `winget`；没有现成包的程序给出官方获取方式，可随时跳过。装好后命令进入 `PATH`，对应应用即可打开；未安装的应用仍留在桌面，点开时显示安装提示，不影响其他功能。
+
+### 系统与网络
+
+- **真实指标**：CPU、内存、温度、电池、磁盘、网络接口与链路状态，数据来自 `/proc`、`/sys` 或 Windows 系统接口；无法采集的项直接缺席，不伪造读数。
+- **系统控制**：关机、重启、休眠，systemd 单元查看与启停，journal 日志，时区设置。
+- **网络**：Wi-Fi 扫描、连接、断开、已保存配置管理，以及热点开启；底层使用 NetworkManager，缺失时降级为只读状态。另有 netplan 试运行/回滚、防火墙规则与蓝牙状态/开关接口。
+- **文件接口**：列目录、搜索、读取、写入、复制、移动、重命名、删除，以及 docx 只读预览。
+- **TLS**：本地根 CA 加短命叶证书，叶证书自动写入本机局域网 IP；设备只需信任一次根证书，换 IP 或续期时重签叶证书即可。
+
+### 访问与安全
+
+- 前端启用严格 CSP：`script-src 'self'`、`style-src 'self'`，无内联脚本与内联样式；文本内容通过 `textContent` 构建，不做 HTML 字符串拼接。
+- 所有变更请求校验 Origin 与 CSRF 令牌；终端仅对管理员会话开放，并按会话隔离 PTY；关键操作写入审计日志。
+- 服务没有登录页：首次请求会就地建立本机管理员会话。**一键安装默认 local**：HTTP 8080 与 HTTPS 8443 都只监听 `127.0.0.1`。只有显式运行 `./install.sh --listen lan` 才会把 HTTPS 8443 绑到 `0.0.0.0`（HTTP 8080 仍只在本机），供局域网设备访问。**能连上 8443 的人即拥有管理员能力（包括真实终端），请只在可信网络开放，并用防火墙限制来源。**
+- 手动从源码启动且不提供配置文件时，服务自身默认 HTTP `127.0.0.1:8080`、HTTPS `0.0.0.0:8443`；只开本机时请写 `[server] tls_listen_address = "127.0.0.1"`，或使用一键安装的默认 local 模式。
+
+## 一键安装
+
+在仓库根目录执行一条命令：
+
+```bash
+./install.sh
+```
+
+安装器会识别发行版（Ubuntu 24.04+/Debian 13+、Raspberry Pi OS Trixie+、Arch/Omarchy，WSL 尽力支持），检查 Python ≥ 3.12.1（发行版提供时通过包管理器安装，否则打印升级指引并退出），创建独立 venv 并安装 `aiohttp`，把源码复制到 `~/.local/share/edesk`，配置用户级 systemd 服务（不可用时退回后台启动器），启动并验证 `/api/v1/healthz`，最后打印访问地址。
+
+访问模式默认 **local**：HTTP 8080 和 HTTPS 8443 都只绑 `127.0.0.1`。需要局域网访问时显式开启：
+
+```bash
+./install.sh --listen lan
+```
+
+lan 模式只把 HTTPS 8443 绑到 `0.0.0.0`，HTTP 8080 保持本机；安装器会打印 `https://<本机局域网 IP>:8443/desk/`，并提示用 `ufw` / `firewalld` 放行端口。面板没有登录页，能连上 8443 的人拥有管理员能力（包括真实终端），只在可信网络使用。
+
+常用选项：
+
+| 选项 | 说明 |
+| --- | --- |
+| `--yes` | 非交互；首次默认 local，TUI 默认不装 |
+| `--listen local\|lan` | 访问模式；默认 local，`--yes` 首次也是 local |
+| `--with-tui` / `--without-tui` | 安装 / 跳过可选 TUI 应用 |
+| `--dry-run` | 只打印动作，不改系统 |
+| `--prefix DIR` | 自包含安装根，便于测试；不注册 systemd |
+| `--http-port N` / `--https-port N` | 端口，默认 8080 / 8443 |
+| `--uninstall` | 停服并删除程序、venv、配置（保留状态目录） |
+
+重复运行是幂等的：已保存的访问模式与端口会沿用，显式传 `--listen` 或端口才覆盖。`--with-tui` 通过 `scripts/install.py` 调用系统包管理器，不把第三方二进制放进仓库。
+
+### 手动运行
+
+不使用安装器时，要求 Python ≥ 3.12.1 和 `aiohttp`（唯一第三方运行时库）。从源码树直接启动：
+
+```bash
+PYTHONPATH=src python3 -m edesk serve
+```
+
+打开 <http://127.0.0.1:8080/desk/>。这条路径使用服务自身默认配置；需要仅本机 HTTPS 时，把 `[server] tls_listen_address` 设为 `"127.0.0.1"`。开发机可用 `python3 scripts/dev_serve.py`，运行态放进仓库内的 `.dev-state/`。
+
+### 配置
+
+一键安装默认写入 `~/.local/share/edesk/config/edesk.toml`（`--prefix` 时为 `<prefix>/config/edesk.toml`），服务以 `--config` 显式加载。手动运行时配置文件为 `edesk.toml`，按以下顺序查找，也可用 `--config` 指定：
+
+1. `/etc/edesk/edesk.toml`
+2. `~/.config/edesk/edesk.toml`
+3. `./edesk.toml`
+
+所有字段都有默认值，没有配置文件也能启动。非 root 运行时可用 `EDESK_STATE_DIR` 指定会话、证书、日志等运行态目录。
+
+### 局域网 HTTPS
+
+一键安装使用 `./install.sh --listen lan`；安装器生成并维护本地 CA 与叶证书，启动后打印 `https://<设备IP>:8443/desk/`（端口可用 `--https-port` 修改）。手动运行时可用：
+
+```bash
+PYTHONPATH=src python3 -m edesk tls          # 查看/生成本地 CA 与叶证书
+PYTHONPATH=src python3 -m edesk tls --status # 只看现状
+```
+
+把状态目录 `tls/` 下的根证书（`ca-cert.pem`）安装到手机或平板后，访问 `https://<设备IP>:8443/desk/`。局域网模式仍建议限制来源地址。
+
+### 本机 kiosk
+
+需要 WebKitGTK 6 与 PyGObject：
+
+```bash
+PYTHONPATH=src python3 -m edesk.backends.renderer_webkitgtk \
+  --url http://127.0.0.1:8080
+```
+
+### systemd
+
+一键安装默认写入 `~/.config/systemd/user/edesk.service` 并启用（无用户 systemd 时退回后台启动器；`--prefix` 时不注册，unit 留在 prefix 下供检查）。`systemd/` 下另提供服务、kiosk、slice 以及 sysusers/tmpfiles 的系统级模板，按目标系统的安装路径与用户调整后启用：
+
+```bash
+sudo systemctl enable --now edesk.service
+```
+
+## 目录结构
+
+```text
+install.sh              一键安装器（Linux / WSL）
+src/edesk/              Python 服务
+  api/                  HTTP 路由、WebSocket、静态托管、中间件
+  backends/             指标、网络、终端、文件、主题、TLS、kiosk 等后端
+  auth.py               认证后端与登录守卫
+  session.py            会话与 CSRF
+  audit.py              审计日志
+  config.py             TOML 配置
+  __main__.py           serve / tls / theme / sat 命令入口
+
+web/desk/               零构建前端
+  index.html            桌面入口
+  term.html             独立终端页
+  css/                  设计令牌、布局、组件、桌面与终端样式
+  js/                   桌面壳、窗口管理、终端、主题等 ES Module
+  assets/               壁纸、图标、字体、主题包
+
+scripts/                安装引导、开发服务、TLS 与素材生成、WSL 启动、静态检查
+systemd/                systemd 单元与系统账号/目录配置
+tests/                  Python 单元测试与前端 .mjs 测试
+docs/                   现行设计、规格与终端取证文档
+DESIGN.md               视觉规范
+MOTION.md               动效规范
+```
+
+## License
+
+本项目采用 [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0) 许可：允许非商业使用与自由分发；商业使用需另行获得作者授权。全文见 [LICENSE](LICENSE)。

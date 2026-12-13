@@ -1,0 +1,279 @@
+/* ============================================================================
+   edesk v2 · overview.css — 鸟瞰（Mission Control 形态，2026-11-15 随
+   overview.js 一起推倒重写）。
+   --------------------------------------------------------------------------
+   层叠：带子 z10 → 鸟瞰 z14 → 顶部状态栏 z15/16 → 启动器纱幔 z18 → 对话框 z20。
+   岛那颗入口钮始终可点：再按一次即退出鸟瞰，不必先躲开浮层去找按钮。
+
+   三块版面（用户口径「中间缩小实景桌面 + 左右两列窗口缩略」）：
+     grid-template-columns: auto 1fr auto —— 两条列用 auto 宽，空列 display:none
+     时整条一起让位，中间那一格永远吃满剩下的宽度。
+
+   实景 = 真桌面本身：本册给 .desk__surface 挂 transform: scale()，JS 一个像素
+   都不量。壁纸（.desk__wall）是桌面表的**兄弟**，不在缩放对象里，于是规格 §6.1
+   「Overview 里桌面壁纸留在其后且不动」由层结构本身保证，不靠约定。
+   旧口径「html[data-ov=on] .band { visibility: hidden }」随卡片网格一起退役——
+   带子现在是主角，不是要被遮掉的背景。
+
+   纱幔一律不用 backdrop-filter：模糊会把中间那份实景糊成马赛克，"实景"两字
+   就白写了。压暗只靠 --scrim-bg 的 alpha；被列盖住的两侧再叠一层。
+
+   玻璃合同（第八章）：玻璃只许在浮层与 Overview 边框，本册全篇都在这一侧。
+   动效合同：只动 transform/opacity，时长取现档；减弱动效由 tokens.css 全局闸。
+   ========================================================================== */
+
+html[data-ov="on"] {
+  /* 缩到多少由这里说了算（JS 不写尺寸）。0.62 的账：1440 屏上桌面表净宽约
+     1392，缩后 863px，两侧各让出 17rem(272px) 的缩略列还剩 896px——不撞。 */
+  --ovv-scale: 0.62;
+  --ovv-rail: 17rem;
+}
+
+/* 实景那一下缩放：桌面表整体等比缩小、向自己的中心收（transform-origin 缺省
+   就是 center），带子的轨道数学、终端量测、焦点模型一律不受影响——transform
+   不改布局盒，offsetParent 也还在，停泊判据照常成立。 */
+html[data-ov="on"] .desk__surface {
+  transform: scale(var(--ovv-scale));
+  transition: transform var(--dur-flip) var(--ease-out);
+}
+
+/* ---- 浮层骨架 ------------------------------------------------------------- */
+.overview {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
+  /* 根本身不吃指针：中间实景那一片要靠子元素自己声明，没声明的地方点穿下去
+     什么也不是（纱幔已经铺满，实际不会真穿到桌面）。 */
+  pointer-events: none;
+  animation: overview-in var(--dur-flip) var(--ease-out);
+}
+.overview[hidden] { display: none; }
+
+.overview__scrim {
+  grid-area: 1 / 1 / -1 / -1;
+  position: absolute;
+  inset: 0;
+  background: var(--scrim-bg);
+  pointer-events: auto;
+  cursor: default;
+  /* 必须压在**内容之下**：纱幔是定位元素，两列与中央舞台都是普通流里的网格项，
+     按 CSS 绘画顺序「定位元素（z-index:auto）画在静态兄弟之上」——不给这一笔，
+     纱幔就整片盖住卡片与落位区，elementFromPoint 处处摸到 scrim：鸟瞰里点卡、
+     拖卡、拖到中央全部失效，只剩「点空白退出」还活着（2026-11-20 无头实测）。
+     .overview 自己是 z14 的定位元素＝层叠上下文，所以 -1 只沉到本浮层内容的
+     底下，不会穿到桌面（z10）后面去。 */
+  z-index: -1;
+}
+
+/* ---- 左右两列窗口缩略 ----------------------------------------------------- */
+.overview__rail {
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: var(--ovv-rail);
+  /* 上缘让开顶部状态栏（z15/16 永远压在鸟瞰之上，岛那颗入口钮还得留着再按一次即退出）：
+     2026-11-15 真图里第一枚卡片被岛整条盖住，就是这个 padding 只有 24px。
+     下缘如今只是呼吸留白（排布条已退役，见文件尾注释）。 */
+  padding: calc(var(--sp-6) + var(--hit-min)) var(--sp-4) var(--sp-12);
+  overflow-y: auto;
+  pointer-events: auto;
+  border: 1px dashed transparent;   /* 落位提示只改颜色，不改盒尺寸 */
+  border-radius: var(--radius-window);
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.overview__rail--prev { grid-column: 1; }
+.overview__rail--next { grid-column: 3; align-items: stretch; }
+.overview__rail[hidden] { display: none; }
+.overview__rail[data-drop-over="true"] {
+  border-color: var(--c-accent);
+  background: color-mix(in srgb, var(--c-accent) 8%, transparent);
+}
+.overview__railtip {
+  margin: 0;
+  padding: var(--sp-2);
+  color: var(--c-muted);
+  font-size: var(--text-xs);
+  letter-spacing: var(--ls-label);
+  text-align: center;
+}
+.overview__railtip[hidden] { display: none; }
+
+/* ---- 迷你窗：一扇窗一枚，照窗本体那两件套排（标题栏 + 内容区） ----------
+   用户 2026-11-15：「把每个窗口都做成一个小卡片，为什么不能还原成窗口的样子呢」。
+   所以这里不套通用卡片，而是复刻 .window 的结构与配方：标题栏走 --glass-bg +
+   --hairline（与 desktop.css:323 .window__bar 同一档），下面才是内容区。
+   整块比例 = 真窗量到的宽高比（JS 写成纯数字 --ovv-ar，几何=数据口径）。
+   毛玻璃从卡片上撤下：一列七八枚各挂一层 backdrop-filter，是拖动时最贵的那笔。 */
+.overview__card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  aspect-ratio: var(--ovv-ar, 1.6);
+  text-align: left;
+  font-family: inherit;
+  color: var(--c-ink);
+  background: var(--glass-bg-strong);
+  border: var(--glass-edge);
+  border-radius: var(--radius-window);
+  box-shadow: var(--shadow-lift);
+  cursor: grab;
+  transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+.overview__card:hover { transform: translateY(-2px); }
+.overview__card[data-active="true"] { border: var(--border-accent); }
+.overview__card[data-sel="true"] { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.overview__card[data-min="true"] { border: var(--border-dashed); opacity: 0.6; }
+/* 拖起来那一枚：跟手位移只走 transform（--ovv-dx/--ovv-dy 由 JS 写，
+   与带子的 --band-x 同一条「几何=数据」豁免口径）。pointer-events 关掉，
+   否则 elementFromPoint 永远只摸到自己、落点区判不出来。列在拖动期间
+   放开裁剪，不然卡片会被 overflow 切掉半截。 */
+.overview__card[data-drag="on"] {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+  cursor: grabbing;
+  opacity: 0.92;
+  transform: translate(var(--ovv-dx, 0), var(--ovv-dy, 0)) scale(1.02);
+}
+.overview[data-drag="on"] .overview__rail { overflow: visible; }
+
+/* 标题栏那一行：标记 + 标题 + 存活 + 序号 + 三颗窗钮的位子。
+   那三颗是装饰（JS 挂 aria-hidden，CSS 只画形）：能力在键盘与真窗上，
+   缩略里不另开一套按钮，免得用户在这里点「关闭」点出一场误会。 */
+.overview__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 1.5rem;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  background: var(--glass-bg);
+  border-bottom: var(--hairline);
+}
+.overview__mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--sp-5);
+  height: var(--sp-5);
+  color: var(--c-muted);
+  font-size: var(--text-2xs, 0.6875rem);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+}
+.overview__mark .lucide { width: var(--sp-5); height: var(--sp-5); }
+.overview__card[data-active="true"] .overview__mark { color: var(--c-accent); }
+.overview__title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+  font-weight: var(--fw-semibold);
+}
+.overview__no {
+  margin-left: auto;
+  flex: none;
+  color: var(--c-muted);
+  font-size: var(--text-2xs, 0.6875rem);
+  font-variant-numeric: tabular-nums;
+}
+.overview__chrome {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+.overview__chrome-btn {
+  width: 7px;
+  height: 7px;
+  border: 1px solid color-mix(in srgb, var(--c-ink) 26%, transparent);
+  border-radius: 50%;
+}
+.overview__chrome-btn[data-act="close"] { background: color-mix(in srgb, var(--c-ink) 26%, transparent); }
+.overview__card[data-active="true"] .overview__chrome-btn { border-color: var(--c-accent); }
+
+/* 存活状态：符号走全局五维状态法（前缀来自 token），色只取既有语义档。 */
+.overview__state {
+  flex: none;
+  color: var(--c-muted);
+  font-size: var(--text-2xs, 0.6875rem);
+  letter-spacing: var(--ls-label);
+}
+.overview__state[hidden] { display: none; }
+.overview__state::before { margin-right: var(--sp-1); }
+.overview__state[data-live="live"]::before { content: var(--sym-normal); color: var(--c-ok); }
+.overview__state[data-live="dead"]::before { content: var(--sym-offline); }
+.overview__state[data-live="unknown"]::before { content: var(--sym-readonly); }
+
+/* 内容区：屏面**尾部**三行（非终端窗取窗口体前几行），等宽、逐行单行截断。
+   不是实时画面镜像，读的是 textContent，一帧不画。 */
+.overview__thumb {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--sp-2) var(--sp-3);
+  overflow: hidden;
+}
+.overview__thumb[hidden] { display: none; }
+.overview__line {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+  color: var(--c-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs, 0.6875rem);
+  line-height: 1.35;
+}
+
+/* ---- 中间那一格：实景（拖到中央＝聚焦并退出） ---------------------------- */
+.overview__stage {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-8);
+  pointer-events: auto;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-window);
+}
+/* 拖到中央 = 聚焦并退出：给一圈描边说清这块是落位区，不写字（文案归 JS）。 */
+.overview__stage[data-drop-over="true"] { border-color: var(--c-accent); }
+
+/* 排布条（.overview__slots / .overview__slot 一族）整块退役：布局只有单窗/两窗并行
+   两种，开关在真窗标题栏那颗 □ 与键位上，鸟瞰里不再另摆一排按钮（2026-11-20 清死规则）。 */
+
+/* 空态：复用登记类 .empty-state 的骑缝线与文案配方，这里只管摆位。 */
+.overview__empty {
+  grid-area: 1 / 2;
+  align-self: center;
+  justify-self: center;
+  max-width: min(30rem, 100%);
+  margin: 0;
+  pointer-events: none;
+}
+.overview__empty[hidden] { display: none; }
+
+/* ---- 掌机竖屏（compact）：实景再收一档，列变窄 -------------------------- */
+html[data-viewport="compact"][data-ov="on"] {
+  --ovv-scale: 0.5;
+  --ovv-rail: 11rem;
+}
+html[data-viewport="compact"] .overview__stage { padding-bottom: var(--sp-6); }
+
+@keyframes overview-in {
+  from { opacity: 0; transform: translateY(-0.5rem); }
+  to   { opacity: 1; transform: translateY(0); }
+}

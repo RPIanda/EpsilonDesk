@@ -1,0 +1,151 @@
+/* ============================================================================
+   edesk desk · layout.css
+   外壳布局，实现 DESIGN.md「Layout」章节：桌面 12 列显式网格
+   （侧栏 2col + 主区 10col），Android 竖屏「重新排版」为单列纵向流 +
+   底部 Tab（非等比缩小）。
+   高度：外壳用 100svh（稳定视口，地址栏显隐不跳动），滚动容器用 100dvh。
+   禁用 100vh。safe-area 避让用 max(env(...), 8px) 兜底。
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box; /* min-height/min-width 定义 border box = hit area 边界 */
+}
+
+/* 批㊸③（用户「因为是网页…会把那些图标什么的都框起来」）：桌面壳里拖动本该是
+   移动窗口/框选图标，浏览器却按「选文字」处理——经过的图标、图片、按钮全被反色
+   罩一层。素材与控件一律不可选、不可原生拖（拖图甩出一张半透明残影也是同一类
+   网页味）。文字面不受影响：终端、编辑器、文件名标签该选还照样选。 */
+img,
+svg,
+video,
+canvas,
+button {
+  user-select: none;
+  -webkit-user-select: none;
+}
+img,
+video {
+  -webkit-user-drag: none;
+}
+
+/* macOS 风格滚动条：细、圆角、hover 才显色，全局统一 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--c-ink) 15%, transparent);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--c-ink) 30%, transparent);
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  background: var(--c-bg);
+  color: var(--c-ink);
+  font-size: var(--text-sm);
+  line-height: var(--lh-base);
+  letter-spacing: var(--ls-normal);
+  /* 骑缝线材质之外无背景装饰；禁 blob/渐变 */
+}
+
+/* ---- 应用外壳 ------------------------------------------------------------- */
+/* 外壳占满稳定视口高度；内部滚动交给窗口 body（desktop.css .window__body），body 不滚 */
+.app {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 视图只剩一种：app（桌面）。2026-12-05 用户口径「不要登录，开机即用」，
+   登录屏整族退役——splash 一档早在 2026-11-27 就随开屏动画删净，login 一档今天跟着删。
+   .desk 仍留「默认不显、data-view 命中才显」的形状：首帧由 HTML 写死 app，
+   万一哪天再分出视图层，这一族的开关不用重画。 */
+.desk { display: none; }
+html[data-view="app"] .desk { display: flex; }
+
+/* ==========================================================================
+   桌面壳（P1）：三段 flex 列 = 顶栏 / 桌面表 / Dock，布局在 desktop.css。
+   这里只留品牌字标（顶栏与旧 v1 语义共用）。
+   ========================================================================== */
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.brand__name {
+  font-size: var(--text-md);
+  font-weight: var(--fw-semibold);
+  color: var(--c-accent);
+  letter-spacing: var(--ls-label);
+  text-shadow: var(--bloom-accent); /* 材质 1：磷光扩散，仅品牌/英雄数值 */
+}
+.brand__host {
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- 主区内的区块流 ------------------------------------------------------ */
+.panel { margin: 0 0 var(--sp-8); }
+.panel:last-child { margin-bottom: 0; }
+.panel__title {
+  font-size: var(--text-lg);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-tight);
+  margin: 0 0 var(--sp-4);
+  color: var(--c-ink);
+}
+.panel__label {
+  font-size: var(--text-xs);
+  color: var(--c-muted);
+  letter-spacing: var(--ls-label);
+  margin: 0 0 var(--sp-2);
+}
+
+/* ==========================================================================
+   超宽横向（min-aspect-ratio: 2/1，如 DevTerm 1280×480）：
+   压缩纵向留白，指标区多列铺陈以利用横向空间。
+   ========================================================================== */
+@media (min-aspect-ratio: 2/1) {
+  .window__body { padding: var(--sp-4); }
+  .panel { margin-bottom: var(--sp-4); }
+  .metric-stack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--sp-8);
+    row-gap: 0;
+  }
+}
+
+/* ==========================================================================
+   极矮（max-height: 25rem）：进一步压缩窗口内边距与区块留白
+   ========================================================================== */
+@media (max-height: 25rem) {
+  :root { --header-h: 2.5rem; }
+  .window__body { padding: var(--sp-2) var(--sp-4); }
+  .panel { margin-bottom: var(--sp-4); }
+}
+
+/* ==========================================================================
+   Android 竖屏 / 掌机「重新排版」（非等比缩小）：
+   - 窗口由 desktop.css 强制铺满桌面表，Dock 运行列表即任务切换器
+   - 品牌名隐藏，仅留 hostname
+   - 指标 bar 缩短至 14 字符（由视图 JS 读 --bar-chars-compact）
+   触发：<html data-viewport="compact">（由 adapt.js 设定），媒体查询兜底。
+   ========================================================================== */
+@media (max-width: 39.9375rem) {
+  .window__body { line-height: var(--lh-tight); } /* 收紧行高，增加信息密度 */
+  /* 超宽两列指标带在竖屏恢复单列纵向流 */
+  .metric-stack { grid-template-columns: minmax(0, 1fr); }
+  .panel { margin-bottom: var(--sp-6); }
+}
+
+html[data-viewport="compact"] .brand__name { display: none; }

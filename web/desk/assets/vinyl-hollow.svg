@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="黑胶唱片">
+  <!-- eDesk 素材 · 黑胶唱片环（透明底 / 中心镂空 116·专辑图从此处透出）
+       生成：python scripts/gen_vinyl_hollow.py [镂空半径] [纹数] [中心孔半径] [输出文件]
+       自绘，无第三方素材，无许可负担。所有几何在 viewBox 512 空间，任意尺寸等比可用。 -->
+  <defs>
+    <!-- 盘体：偏心的径向渐变，模拟中心厚、外缘吃光 -->
+    <radialGradient id="body" cx="42%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#3a3630"/>
+      <stop offset="46%" stop-color="#1d1b18"/>
+      <stop offset="82%" stop-color="#0c0b0a"/>
+      <stop offset="100%" stop-color="#040404"/>
+    </radialGradient>
+    <!-- 高光扫掠：两道对角镜面反光，是「像塑料」的关键 -->
+    <linearGradient id="sheenA" x1="8%" y1="4%" x2="86%" y2="96%">
+      <stop offset="0%" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="34%" stop-color="#fff" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#fff" stop-opacity="0.02"/>
+      <stop offset="62%" stop-color="#fff" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sheenB" x1="96%" y1="18%" x2="12%" y2="92%">
+      <stop offset="0%" stop-color="#cfe0ff" stop-opacity="0"/>
+      <stop offset="52%" stop-color="#cfe0ff" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#cfe0ff" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 外缘轮廊光 -->
+    <linearGradient id="rim" x1="18%" y1="6%" x2="82%" y2="94%">
+      <stop offset="0%" stop-color="#fff" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#fff" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#fff" stop-opacity="0.26"/>
+    </linearGradient>
+    <!-- 镂空掩膜：白=保留，黑=真透明 -->
+    <mask id="hollow" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <rect width="512" height="512" fill="#000"/>
+      <circle cx="256" cy="256" r="250" fill="#fff"/>
+      <circle cx="256" cy="256" r="116" fill="#000"/>
+      <circle cx="256" cy="256" r="7" fill="#000"/>
+    </mask>
+    <clipPath id="discClip"><circle cx="256" cy="256" r="250"/></clipPath>
+  </defs>
+
+  <g mask="url(#hollow)">
+    <g clip-path="url(#discClip)">
+      <rect width="512" height="512" fill="url(#body)"/>
+      <circle cx="256" cy="256" r="123" fill="none" stroke="#efe6d8" stroke-opacity="0.100" stroke-width="1.85"/><circle cx="256" cy="256" r="124.6" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="126.58" fill="none" stroke="#efe6d8" stroke-opacity="0.116" stroke-width="2.1"/><circle cx="256" cy="256" r="128.18" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="130.15" fill="none" stroke="#efe6d8" stroke-opacity="0.131" stroke-width="2.31"/><circle cx="256" cy="256" r="131.75" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="133.73" fill="none" stroke="#efe6d8" stroke-opacity="0.142" stroke-width="2.48"/><circle cx="256" cy="256" r="135.33" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="137.3" fill="none" stroke="#efe6d8" stroke-opacity="0.149" stroke-width="2.58"/><circle cx="256" cy="256" r="138.9" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="140.88" fill="none" stroke="#efe6d8" stroke-opacity="0.150" stroke-width="2.6"/><circle cx="256" cy="256" r="142.48" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="144.45" fill="none" stroke="#efe6d8" stroke-opacity="0.145" stroke-width="2.53"/><circle cx="256" cy="256" r="146.05" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="148.03" fill="none" stroke="#efe6d8" stroke-opacity="0.136" stroke-width="2.39"/><circle cx="256" cy="256" r="149.63" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="151.61" fill="none" stroke="#efe6d8" stroke-opacity="0.123" stroke-width="2.19"/><circle cx="256" cy="256" r="153.21" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="155.18" fill="none" stroke="#efe6d8" stroke-opacity="0.107" stroke-width="1.96"/><circle cx="256" cy="256" r="156.78" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="158.76" fill="none" stroke="#efe6d8" stroke-opacity="0.090" stroke-width="1.71"/><circle cx="256" cy="256" r="160.36" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="162.33" fill="none" stroke="#efe6d8" stroke-opacity="0.075" stroke-width="1.47"/><circle cx="256" cy="256" r="163.93" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="165.91" fill="none" stroke="#efe6d8" stroke-opacity="0.062" stroke-width="1.28"/><circle cx="256" cy="256" r="167.51" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="169.48" fill="none" stroke="#efe6d8" stroke-opacity="0.054" stroke-width="1.15"/><circle cx="256" cy="256" r="171.08" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="173.06" fill="none" stroke="#efe6d8" stroke-opacity="0.050" stroke-width="1.1"/><circle cx="256" cy="256" r="174.66" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="176.64" fill="none" stroke="#efe6d8" stroke-opacity="0.052" stroke-width="1.13"/><circle cx="256" cy="256" r="178.24" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="180.21" fill="none" stroke="#efe6d8" stroke-opacity="0.059" stroke-width="1.24"/><circle cx="256" cy="256" r="181.81" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="183.79" fill="none" stroke="#efe6d8" stroke-opacity="0.071" stroke-width="1.42"/><circle cx="256" cy="256" r="185.39" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="187.36" fill="none" stroke="#efe6d8" stroke-opacity="0.086" stroke-width="1.64"/><circle cx="256" cy="256" r="188.96" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="190.94" fill="none" stroke="#efe6d8" stroke-opacity="0.103" stroke-width="1.89"/><circle cx="256" cy="256" r="192.54" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="194.52" fill="none" stroke="#efe6d8" stroke-opacity="0.119" stroke-width="2.13"/><circle cx="256" cy="256" r="196.12" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="198.09" fill="none" stroke="#efe6d8" stroke-opacity="0.133" stroke-width="2.34"/><circle cx="256" cy="256" r="199.69" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="201.67" fill="none" stroke="#efe6d8" stroke-opacity="0.143" stroke-width="2.5"/><circle cx="256" cy="256" r="203.27" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="205.24" fill="none" stroke="#efe6d8" stroke-opacity="0.149" stroke-width="2.59"/><circle cx="256" cy="256" r="206.84" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="208.82" fill="none" stroke="#efe6d8" stroke-opacity="0.149" stroke-width="2.59"/><circle cx="256" cy="256" r="210.42" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="212.39" fill="none" stroke="#efe6d8" stroke-opacity="0.144" stroke-width="2.52"/><circle cx="256" cy="256" r="213.99" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="215.97" fill="none" stroke="#efe6d8" stroke-opacity="0.134" stroke-width="2.37"/><circle cx="256" cy="256" r="217.57" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="219.55" fill="none" stroke="#efe6d8" stroke-opacity="0.121" stroke-width="2.16"/><circle cx="256" cy="256" r="221.15" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="223.12" fill="none" stroke="#efe6d8" stroke-opacity="0.105" stroke-width="1.92"/><circle cx="256" cy="256" r="224.72" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="226.7" fill="none" stroke="#efe6d8" stroke-opacity="0.088" stroke-width="1.67"/><circle cx="256" cy="256" r="228.3" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="230.27" fill="none" stroke="#efe6d8" stroke-opacity="0.073" stroke-width="1.44"/><circle cx="256" cy="256" r="231.87" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="233.85" fill="none" stroke="#efe6d8" stroke-opacity="0.061" stroke-width="1.26"/><circle cx="256" cy="256" r="235.45" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="237.42" fill="none" stroke="#efe6d8" stroke-opacity="0.053" stroke-width="1.14"/><circle cx="256" cy="256" r="239.02" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/><circle cx="256" cy="256" r="241" fill="none" stroke="#efe6d8" stroke-opacity="0.050" stroke-width="1.1"/><circle cx="256" cy="256" r="242.6" fill="none" stroke="#000" stroke-opacity="0.34" stroke-width="1.1"/>
+      <circle cx="256" cy="256" r="146.6" fill="none" stroke="#080706" stroke-opacity="0.62" stroke-width="5"/><circle cx="256" cy="256" r="170.2" fill="none" stroke="#080706" stroke-opacity="0.62" stroke-width="5"/><circle cx="256" cy="256" r="193.8" fill="none" stroke="#080706" stroke-opacity="0.62" stroke-width="5"/><circle cx="256" cy="256" r="217.4" fill="none" stroke="#080706" stroke-opacity="0.62" stroke-width="5"/>
+      <rect width="512" height="512" fill="url(#sheenA)"/>
+      <rect width="512" height="512" fill="url(#sheenB)"/>
+    </g>
+    <!-- 外缘亮圈 -->
+    <circle cx="256" cy="256" r="249" fill="none" stroke="url(#rim)" stroke-width="2"/>
+    <circle cx="256" cy="256" r="246" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="3"/>
+  </g>
+
+  <!-- 镂空内缘：一圈压边，让专辑图看起来「压在唱片下面」 -->
+  <circle cx="256" cy="256" r="117.5" fill="none" stroke="#000" stroke-opacity="0.75" stroke-width="3"/>
+  <circle cx="256" cy="256" r="119.4" fill="none" stroke="#efe6d8" stroke-opacity="0.16" stroke-width="1.2"/>
+</svg>

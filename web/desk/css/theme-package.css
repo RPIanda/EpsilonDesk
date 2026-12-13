@@ -1,0 +1,116 @@
+/* 生成物，别手改：python scripts/gen_theme_package.py
+   真值 = web/desk/assets/themes/<id>/theme.json（一份 JSON 同时喂 CSS / xterm.js / code-server / 壁纸 / 字体）
+   回对 = python scripts/gen_theme_package.py --check（tests/test_theme_package.py 也钉）
+
+   两层各管各的开关，2026-12-12 用户口径「整个桌面同一时间只有一套主题」：
+   · **字体层挂 :root**——族名、栈序、字号、行高、网格脸、中文回退，全桌面一份，与配色无关。
+     它一旦挂回 html[data-ely-theme="<id>"]，切到没绑包的配色就会整层消失（中文掉成
+     微软雅黑、─ 断成虚线，真发生过），所以 tests/test_theme_package.py 钉住"字体变量
+     只允许出现在 :root 那一段"。tokens.css 里也不留族名，改字体只改 theme.json。
+   · **色与壁纸挂 html[data-ely-theme="<id>"]**——<html> 上那枚属性由服务端随文档发出
+     （api/static.py），所以壳、终端、每个 app 窗口、窗口标题吃到的是同一次指针。
+   · **壁纸两种来源**——pixel-night-skyline 由本脚本生成 SVG，走 .desk__wall::before；
+     photo 只引用 assets 下已有的照片，让 index.html 的 .desk__wall-img 保持可见，
+     不再额外生成一层伪元素（避免两张壁纸叠着）。
+   本档在 ely-theme.css **之后**加载：同特异度后者胜，包里的基色覆盖 vendored 那族，
+   ely-theme.css 里那族 color-mix 派生色会随之自动重算（自定义属性在用时展开）。 */
+
+
+/* ---- 字体：随包 vendored 的 woff2（font-src 'self' 之内，不外链）---- */
+
+@font-face {
+  font-family: "Monocraft";
+  src: url('../assets/fonts/monocraft-400.woff2') format('woff2');
+  font-weight: 400; font-style: normal; font-display: block;
+}
+@font-face {
+  font-family: "Sarasa Mono SC";
+  src: url('../assets/fonts/sarasa-mono-sc-400.woff2') format('woff2');
+  font-weight: 400; font-style: normal; font-display: block;
+}
+/* 网格脸：Sarasa Mono SC 的一格 = 500/1000em，
+   放大 133.3333% 后正好等于 Monocraft 的一格 = 720/1080em；
+   于是 ─ │ █ 这类「按格子画线」的字形与主字体同宽，表格线连得起来。
+   覆盖范围只收「回退字体里正好一格」的码点：1em 的符号（← → ■ ▲ ● — … ★ ⏸ ➤）
+   放大后是两格，运行期宽度探针会把它们判成两格，TUI 的框线就错位了——
+   那些码点交给后面的 local 字体族（0.6em 一格）去接。 */
+@font-face {
+  font-family: "LD Term Grid tokyo-night";
+  src: url('../assets/fonts/sarasa-mono-sc-400.woff2') format('woff2');
+  font-weight: 400; font-style: normal; font-display: block;
+  size-adjust: 133.3333%;
+  unicode-range: U+00B1, U+00B7, U+00D7, U+2022, U+2039-203A, U+2212, U+2248, U+2500-259F, U+25E6, U+266A-266C, U+2800-28FF;
+}
+
+/* ---- 桌面唯一的一份字体层（声明住在 assets/themes/<id>/theme.json，装配住在
+   edesk.backends.theme_packages.font_layer）：壳、终端、每个 app 窗口、窗口标题
+   吃的都是这三支栈。挂 :root 而不是 html[data-ely-theme]——挂错地方＝换配色就丢字体。
+   尾巴那串系统字体是「包里的 woff2 没装上」时的兜底，不是第二处配置。 ---- */
+:root {
+  --font-mono: "Monocraft", "Sarasa Mono SC", ui-monospace, "DejaVu Sans Mono", "Liberation Mono", "Cascadia Mono", Consolas, monospace;
+  --font-ui: "Monocraft", "Sarasa Mono SC", -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, monospace;
+  --font-cjk: "Sarasa Mono SC", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-body: var(--font-mono);
+  --term-font: "Monocraft";
+  --term-font-cjk: "Sarasa Mono SC";
+  --term-font-grid: "LD Term Grid tokyo-night";
+  --term-size: 12px;
+  --term-lh: 1.3333;
+  --term-ligatures: no-common-ligatures no-discretionary-ligatures no-historical-ligatures no-contextual;
+}
+
+
+/* ---- 每个包一段：只有色 + 壁纸（字体在上面那一段，全桌面共用）---- */
+
+/* ---- Tokyo Night（rev 2）---- */
+html[data-ely-theme="tokyo-night"] {
+  /* 基色：ely-theme.css 的派生色全靠这两个 var，改这里＝整族跟着变 */
+  --ely-bg: #1a1b26;
+  --ely-fg: #c0caf5;
+  --ely-cursor: #c0caf5;
+  --ely-cursor-text: #15161e;
+  --ely-sel-bg: #33467c;
+  --ely-sel-fg: #c0caf5;
+  --ely-dark: 1;
+  /* ANSI 0..15 */
+  --t-0: #15161e;
+  --t-1: #f7768e;
+  --t-2: #9ece6a;
+  --t-3: #e0af68;
+  --t-4: #7aa2f7;
+  --t-5: #bb9af7;
+  --t-6: #7dcfff;
+  --t-7: #a9b1d6;
+  --t-8: #414868;
+  --t-9: #f7768e;
+  --t-10: #9ece6a;
+  --t-11: #e0af68;
+  --t-12: #7aa2f7;
+  --t-13: #bb9af7;
+  --t-14: #7dcfff;
+  --t-15: #c0caf5;
+  /* 语义别名：壳里谁要用色走这一层，别直连 --t-N */
+  --theme-name: "Tokyo Night";
+  --theme-bg: var(--ely-bg);
+  --theme-fg: var(--ely-fg);
+  --theme-accent: var(--ely-fg);
+  --theme-blue: var(--t-4);
+  --theme-purple: var(--t-5);
+  --theme-cyan: var(--t-6);
+  --theme-green: var(--t-2);
+  --theme-yellow: var(--t-3);
+  --theme-red: var(--t-1);
+  --theme-grid-scale: 133.3333%;
+  /* 这一段只有色与壁纸。字体不在这儿：2026-12-12 用户口径「不要保留只有某个
+     主题才生效的字体变量」，整桌面那一份字体层在上面的 :root 段里。 */
+  --theme-wallpaper: url('../assets/wallpaper-liftoff-dusk.webp');
+}
+/* 照片壁纸：主题包只声明资产，真正铺图的是 index.html 的 .desk__wall-img。
+   这里不生成 ::before（否则两张壁纸叠着），也不把 <img> 隐藏；cover/居中
+   沿用 desktop.css，image-rendering 明确按回平滑缩放。 */
+html[data-ely-theme="tokyo-night"] .desk__wall-img {
+  visibility: visible;
+  object-fit: cover;
+  object-position: center;
+  image-rendering: auto;
+}

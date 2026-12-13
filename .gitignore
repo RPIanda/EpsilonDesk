@@ -1,0 +1,99 @@
+# --- Python ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Packaging artifacts. edesk has no build backend and runs from the source
+# tree, so these should never appear -- ignore them if a tool creates them.
+build/
+dist/
+.eggs/
+*.egg-info/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+node_modules/
+.cache/
+
+# --- Local configuration and secrets --------------------------------------
+# A private key or a locally generated CA must never be committed.
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+certs/
+edesk.toml
+!edesk.example.toml
+
+# --- Runtime artifacts ----------------------------------------------------
+*.log
+*.pid
+*.sock
+/var/lib/edesk/
+# Windows 开发机冒烟运行态（含会话/口令等本机数据），绝不入库
+.smoke-state/
+.smoke-state
+# scripts/dev_serve.py 的开发运行态
+.dev-state/
+.dev-state
+
+# --- Editors / OS ---------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+*.swo
+*.tmp
+*.bak
+*.orig
+*.rej
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Scratch / diagnostics --------------------------------------------------
+# 本地排查用的临时产物（探针输出、截图对比等），不入库
+tmp/
+# 验证截图与像素比对/坐标标注产物；产品图在 assets/、web/desk/assets/，不受影响
+screenshots/
+shot-output/
+shots/
+pixel-diff/
+pixel-compare/
+*-screenshot*.png
+*-screenshot*.jpg
+*-shot-*.png
+*-capture*.png
+*-overlay*.png
+*-diff*.png
+*-bbox*.json
+*-coords*.json
+*-coordinates*.json
+*-overlay*.json
+# Windows 保留名误落地件（`>nul` 重定向留下的 0 字节/垃圾文件，永远不入库）
+nul
+
+# 并行子代理的隔离工作树，永不入库
+.wt/
+
+# --- 第三方可执行文件：一律不入库 ------------------------------------------------
+# 桌面应用只调用系统 PATH 上的命令（安装引导见 scripts/install.py）；
+# 仓库不存放任何第三方二进制，也不设 tools/ 落点。
+tools/

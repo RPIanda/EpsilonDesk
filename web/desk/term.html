@@ -1,0 +1,184 @@
+<!doctype html>
+<!--
+  edesk · term.html —— 终端的**独立审查页**（不进桌面壳、不开窗口）。
+  2026-11-14 用户批复：「通过我们这个项目的这个站去显示出来，单独地显示整个的
+  终端。来审查。」路子照 js/git-standalone.js + git.html 那一对先例：
+  同一个 createTerminalTabs、同一份 term-tabs.css，只是宿主从「窗口 body」
+  换成「整页挂载点」。
+
+  打开即一整个终端：会话栏 / 多标签 / 就地改名那一套全在（设置浮层 2026-12-05 已整族删），
+  顶上多一条可折叠的「审查清单」——每一条都当场核到代码（文件:行号），
+  核不到的不写（本仓库的规矩：宁可少写，不可虚写）。
+
+  两条口径先说清：
+  ① 会话靠**同源 cookie**：先在桌面（/desk/index.html）登录过一次，这一页就认；
+     没登录时本页按 /me 的语义说话，不演终端（终端是 admin-only，服务端也会回
+     term.error）。CSRF token 由 js/term-standalone.js 走 POST /session/renew
+     凭 cookie 重取（刷新免重登的唯一正门，R9：只在模块内存里，不落任何 storage）。
+  ② CSP 是 script-src 'self'（middleware.STATIC_CSP，只给 importmap 那块加
+     sha256），**内联脚本与内联样式一律不放行**：引导必须是外部模块
+     js/term-standalone.js，观感全在 css/term-standalone.css（W-0/W-1.3）。
+
+  静态面零后端改动：/{tail:.*} 兜底路由直接发文件（api/static.py:_asset），
+  且 security_middleware 只对 /api/v1 与 /ws 查会话（middleware.py:283），
+  与 /desk/git.html 同一条道。
+-->
+<html lang="zh-Hans" data-view="app" data-standalone="term" data-viewport="wide" data-input="pointer">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <!-- rel=icon：不写这行，浏览器每次开页都会自己去 /favicon.ico 空手要一张图，
+       控制台永远躺着一条 404（2026-11-15 CDP Network 抓出来的唯一页外请求）。
+       2026-12-12 标签页品牌统一吃顶栏那枚 epsilon 标（三份产物的来历见 index.html
+       同段批注与 scripts/gen_favicon.py）。这页原来挂的是 vinyl-hollow.svg（自绘黑胶，
+       生成器 scripts/gen_vinyl_hollow.py 仍在）——换下来之后前端就没有别的页面引用它了，
+       是留是撤由用户定，本次不动那个文件。 -->
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="./assets/favicon-16.png">
+  <title>EPSILON · 终端审查台</title>
+
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/term-tabs.css">
+  <!-- 终端外壳（Sessions + 舞台）——批 F1；右抽屉两册（files-panel/git-panel）随组件退役。 -->
+  <link rel="stylesheet" href="./css/term-full.css">
+  <!-- ELY 观感：ely-theme.css 只管 data-ely-theme 那族色；字号/行距/光标形状这些
+       终端度量落在 term-full.css（上面那册）。「终端设置」浮层与那颗 ⚙ 齿轮
+       2026-12-05 整族删除，改主题/字号回到主机侧一条命令（见 js/ely-settings.js 头注）。
+       桌面壳里由 index.html 引用同一套，本页要同一个终端就必须同一套。 -->
+  <link rel="stylesheet" href="./css/ely-theme.css">
+  <!-- 本页自己的壳样式（不动任何既有 css） -->
+  <link rel="stylesheet" href="./css/term-standalone.css">
+  <!-- 主题包（E 包 item 4）：与 index.html 同一份生成物（scripts/gen_theme_package.py），
+       必须排在 ely-theme.css 之后；独立终端页要同一个终端就必须同一套。 -->
+  <link rel="stylesheet" href="./css/theme-package.css">
+</head>
+<body>
+  <div class="termso">
+
+    <!-- 顶栏：ctx.winTabs 的落点就是 #term-slot —— 桌面壳里那个插槽是 .window__tabs，
+         这里换成页面顶栏，其余一字不改。2026-12-05 那颗齿轮随设置浮层删净之后，
+         没有一方再往里塞东西：插槽空着时由 .termso__slot:empty 整条隐藏。
+         会话清单不在这里：2026-11-15 批复 B 撤掉顶栏页签条，只留左侧 SESSIONS 一栏。
+         #term-status 吃 ctx.winTitle 的原文：批十八起终端状态不再占窗底一条，
+         而是「说给窗口标题」，独立页的标题就是 document.title。 -->
+    <header class="termso__bar">
+      <h1 class="termso__brand">终端审查台</h1>
+      <div class="termso__slot" id="term-slot"></div>
+      <p class="termso__status" id="term-status" role="status" aria-live="polite">初始化…</p>
+      <p class="termso__conn" id="term-conn">WS —</p>
+    </header>
+
+    <!-- 审查清单：每一条都带 file:line 与一个符号锚点，锚点由
+         tests/js/term_standalone_checklist.test.mjs 逐条对账（行号会随重构漂移，
+         符号在不在文件里才是「有没有做」的判据）。 -->
+    <details class="termso__check">
+      <summary class="collapsible__summary termso__check-sum">审查清单 · 已核到代码的终端能力</summary>
+      <ol class="termso__cks">
+        <li class="termso__ck">
+          <span class="termso__ck-name">多标签：一会话一标签，上限 6 个</span>
+          <span class="termso__ck-key">Session 栏 ＋ 钮 / Ctrl+Shift+T</span>
+          <code class="termso__ck-src" data-file="term-tabs.js" data-line="49" data-sym="TAB_MAX">js/term-tabs.js:49</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">刷新页面：标签与终端会话原样挂回（不重跑首行命令）；关标签 1 分钟后终止后端，重启与新开标签不恢复</span>
+          <span class="termso__ck-key">F5 &middot; 无需操作</span>
+          <code class="termso__ck-src" data-file="restore.js" data-line="55" data-sym="readSnapshot">js/restore.js:55</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">标签改名（40 字截断；留空＝回默认名「终端 N」）</span>
+          <span class="termso__ck-key">双击会话行 / F2（就地输入框，不弹窗）</span>
+          <code class="termso__ck-src" data-file="term-tabs.js" data-line="183" data-sym="setSessionName">js/term-tabs.js:183</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">关标签过二次确认；点取消／Esc ＝ 零副作用</span>
+          <span class="termso__ck-key">页签 × / Ctrl+Shift+W</span>
+          <code class="termso__ck-src" data-file="term-tabs.js" data-line="279" data-sym="closeTab">js/term-tabs.js:279</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">Ctrl+Tab 顺切 / Ctrl+Shift+Tab 逆切（环形）</span>
+          <span class="termso__ck-key">Ctrl+Tab</span>
+          <code class="termso__ck-src" data-file="term-tabs.js" data-line="332" data-sym="cycleTab">js/term-tabs.js:332</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">回滚区搜索：高亮全部命中、当前那条带框，回车跳下一个</span>
+          <span class="termso__ck-key">Ctrl+F · Enter/Shift+Enter · Esc</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="1131" data-sym="openFind">js/term.js:1131</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">回滚区虚拟滚动：只建视口内那几十行，DOM 行硬顶 200</span>
+          <span class="termso__ck-key">滚输出区（试 `seq 1 200000`）</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="934" data-sym="VMAX">js/term.js:934</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">翻离底部才露出回顶钮，一键回到回滚区顶</span>
+          <span class="termso__ck-key">↑ 钮 / Ctrl+Shift+Home</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="1027" data-sym="revealTop">js/term.js:1027</code>
+        </li>
+                        <li class="termso__ck">
+          <span class="termso__ck-name">选中即复制；Ctrl+Shift+C 复制、Ctrl+Shift+V 读剪贴板</span>
+          <span class="termso__ck-key">松手 / Ctrl+Shift+C·V</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="1851" data-sym="copySelection">js/term.js:1851</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">双击选一个词、三击选整行：一行被颜色切成好几个 span 也照样整词整行（复制路径不再得半截）</span>
+          <span class="termso__ck-key">双击 / 三击</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="1850" data-sym="pickUnit">js/term.js:1850</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">多行粘贴闸门：先问一声，取消＝一行都没有执行</span>
+          <span class="termso__ck-key">粘贴含换行的文本</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="1879" data-sym="pasteText">js/term.js:1879</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">复制／粘贴／全选三条全长在键上（输出区的右键菜单已按明令撤下，复制另有松手即复制那条）</span>
+          <span class="termso__ck-key">松手 · Ctrl+Shift+C / V / A</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="1928" data-sym="selectAllOutput">js/term.js:1928</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">断流重连后挂回原会话并整段重放回滚区；挂不回才新开会话且说出来</span>
+          <span class="termso__ck-key">拔网线 30s 再插回</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="1645" data-sym="requestAttach">js/term.js:1645</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">会话状态说给标题栏（本页写进 document.title 与顶栏读数）：shell 名／运行中／已退出</span>
+          <span class="termso__ck-key">看顶栏右侧读数</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="1547" data-sym="setStatus">js/term.js:1547</code>
+        </li>
+        <li class="termso__ck">
+          <span class="termso__ck-name">非 admin 整块诚实只读卡，不演假终端（服务端同样拒绝）</span>
+          <span class="termso__ck-key">换个非 admin 账号登录</span>
+          <code class="termso__ck-src" data-file="term.js" data-line="627" data-sym="term--locked">js/term.js:627</code>
+        </li>
+      </ol>
+      <p class="termso__check-note">
+        没核到代码、所以不写进清单的三条（来源逐条可查，同样由 tests/js 对账）：
+        ① 全屏 TUI 承诺——js/term.js:8 头注写的是「全屏 TUI 不承诺」，本页不替它抬规格；
+        ② background_blur——js/ely-settings.js:178 明写故意不落地（规格禁终端内玻璃）；
+        ③ Tabby 那种「未读／活动指示条」——css/term-tabs.css:53 的取证结论是我方无数据源。
+        清单行号按 2026-11-14 的树；符号锚点行号漂了会被测试点名。
+      </p>
+    </details>
+
+    <!-- 未登录 / 服务不可达的诚实话：由 js/term-standalone.js 按 /me 的语义填，
+         没登录时这里不留一个假的终端框框。 -->
+    <div class="termso__gate" id="term-gate" hidden></div>
+
+    <!-- 终端本体挂载点。两个属性不是装饰：
+         · data-active="true" —— term.js 的 document 键入兜底层与 term-tabs.js 的
+           快捷键层都拿 `main.closest('[data-active]')` 当闸门（桌面壳里那是
+           .window 的激活态），独立页不挂这个属性就一个键都进不去；
+         · data-flush —— createTerminalTabs 自己写的，撤纸边内距的口径由
+           term-standalone.css 接手机制（桌面壳里是 .window__body[data-flush]）。 -->
+    <main class="termso__stage" id="term-host" data-active="true" aria-label="终端本体"></main>
+  </div>
+
+  <noscript>
+    <p class="noscript-note">终端审查台需要 JavaScript：请启用脚本后刷新。</p>
+  </noscript>
+
+  <script type="module" src="./js/term-standalone.js"></script>
+</body>
+</html>

@@ -1,0 +1,269 @@
+/* ============================================================================
+   edesk v2 · scroll_band.css — 滚动带（规格 v1.0 §5/§6 的几何册）。
+   --------------------------------------------------------------------------
+   这里是带子的**轨道**：净宽、档位、间距、居中、上下留白、带上一级直达控件。
+   位移（translate3d）只由 scroll_band.js 写的 --band-x 驱动，本册负责消费；
+   JS 不写任何像素与色值（W-0），档位标签 data-band-tier / data-band-span 由
+   wm.js 按内容类型翻。
+   --------------------------------------------------------------------------
+   为什么这里要「更高优先级覆盖 desktop.css 的 .window 一族」：
+   desktop.css 里的 .window 是上一代「自由定位 + 缩放 + z 序」的外观册
+   （position:absolute / left/top/width/height 内联 / min-width 320×200 /
+   compact 档 !important 铺满）。本次改造用户明令 **不许改 desktop.css**
+   ——壁纸层（.desk__wallpaper）正由另一个 agent 在同一文件里换，改必撞车。
+   所以旧定位一律在本册以更高特异度覆盖，desktop.css 原样留着当兜底：
+   带子缺席（老快照、别的挂载形态）时窗口照旧能浮在桌面上。
+   覆盖点全部走 `.desk__surface .band__track .window` 这条链（4 个类/属性选择器，
+   压过 desktop.css 的 1–2 个，也压过 compact 档的 3 个），只有 compact 那组
+   带 !important 的旧规则需要同款 !important 对撼（本册在 index.html 里排在
+   desktop.css 之后，同权时后来者胜）。
+   --------------------------------------------------------------------------
+   动效合同（MOTION.md）：带子的位移全是 JS 积分出来的物理量，本册**零
+   transition / 零 @keyframes**——不许用 CSS 线性缓动去凑弹簧（§5.2 明令禁止），
+   也不加视差/回弹彩蛋（§MOTION 预算 + 第八章）。
+   玻璃合同（第八章）：带内不铺玻璃，控件只有描边与浅纱；玻璃只许在浮层与
+   Overview 边框。壁纸层永远在带子之后且不动（§6.1）：本册全篇没有背景图，
+   .band / .band__view / .band__track 一律透明。
+   ========================================================================== */
+
+/* ---- 带的骨架：轨道数学的唯一登记处 -------------------------------------- */
+.band {
+  /* 大小合同（2026-12-05 用户口径「大小是不能够调整的，每一个应用就单独占一个，
+     整个屏幕只有一个应用程序，但是左右两边还是要留一部分出来，用于点击或切换」）：
+     窗口宽度**固定**，布局只剩一种——单窗占满＋左右各一条 peek 边。
+     两窗并行（旧 pair）与 □ 切布局整族退役：宽度不再有任何开关，
+     只看这一条 --band-slot-single，不看焦点、不看窗数、不看内容档位——
+     「滚动时窗口变大变小」的根因正是旧册把 --band-slot 挂在
+     [data-active="true"] 与 [data-band-tier] 上，一交焦点两扇窗同时改尺寸，
+     弹簧奔着旧宽度的锚点去，右缘连同窗钮被裁掉。
+     一律 rem/px 几何，JS 一个尺寸都不写（W-0）。 */
+  --band-gap: var(--sp-4);                     /* 窗间距 16px：吸附轨道的一部分 */
+  /* 边条宽度随视口收：窄屏上 64px 会把标题栏挤到下限以下（整扇可见优先）。 */
+  --band-peek: clamp(2rem, 5vw, 4rem);         /* 640vw→32px，1280vw 以上→64px */
+  --band-inset-inline: var(--sp-6);            /* 左右留白 24px */
+  /* 上下对称留白。底部那排圆点读数已撤（用户：「去掉，这样可以增加窗口的面积」），
+     不再给它垫半截高度——窗口因此比旧版高出整整一条控件带。 */
+  --band-inset-block: var(--sp-6);
+  /* 顶缘另给顶部状态栏让位：岛歇着时底缘实测 48px（top 12 + 胶囊高 36），而窗钮落在
+     标题栏 y≈30..56——不让这一段，右窗那四颗钮就永远压在岛底下点不到
+     （2026-11-20 无头实测 elementFromPoint 摸到 island__pill / island__ov-btn）。
+     56 = 48 + 8 呼吸。底部不留岛，所以底缘仍是对称的 --sp-6。 */
+  --band-inset-top: 3.5rem;
+  --band-shell-w: 0px;                         /* 被左侧竖排 Dock 吃掉的宽度（布局 B 才非 0） */
+  --band-chrome-w: calc(2 * var(--band-inset-inline) + var(--band-shell-w));
+  --band-slot-cap: calc(100vw - var(--band-chrome-w));  /* 任何槽位都不得宽过这块净区 */
+  --band-slot-min: 16rem;  /* 256px 下限：再窄标题栏放不下应用名 */
+  /* 唯一的槽位宽＝净区减两条 peek 边。两侧那两条边不是装饰：露出的是邻窗的一截，
+     点它＝那扇换到中间（scroll_band.js 的 onPointerDown 焦点一次到位）。 */
+  --band-slot-single: calc(var(--band-slot-cap) - 2 * var(--band-peek));
+  --band-slot: var(--band-slot-single);
+  position: absolute;
+  inset: 0;
+  z-index: 10;                 /* 与旧窗口层同档：薄纱(5)/眩光遮罩(6)/图标层(7) 皆在其下 */
+  pointer-events: none;        /* 带上空白不吃指针：桌面壁纸的右键/回执照旧走 surface */
+}
+/* 竖屏/窄屏不再另设一档（旧 ≤72rem 媒体查询是给 pair 塌得太狠准备的：
+   1080×1920 无头实测每扇只剩 454px、焦点窗右缘裁出 .band__view 外 45px。
+   布局只剩单窗占满之后那档天然不存在，peek 边自己随视口收，无需旗子）。 */
+/* 岛展开媒体控制垫时再让一档：那是唯一会**竖向**长高的形态（电源段与胶囊拉伸
+   都是横向，歇着档已够）。让完窗钮依旧够得着；收起即回到 3.5rem。
+   只动顶缘 ⇒ 横向吸附数学不受影响，带子不需要重量（contentW 不变）。
+   :has 不支持时退回歇着档，控制垫照旧是下拉覆盖。 */
+html:has(.island[data-media="control"]) .band { --band-inset-top: 9rem; }
+/* 布局 B（Ubuntu 传统）：桌面表被竖排 Dock 裁短一条左缘，轨道净宽跟着让。 */
+html[data-desk-layout="ubuntu"] .band { --band-shell-w: var(--shell-dock-w); }
+
+/* 视口与裁剪框：clientWidth 就是 JS 量的 contentW（吸附轨道的中轴基准）。 */
+.band__view {
+  position: absolute;
+  inset: var(--band-inset-top) var(--band-inset-inline) var(--band-inset-block);
+  overflow: hidden;
+  pointer-events: none;
+  contain: layout paint;       /* 带子的重排不外溢：终端只在自己的层里画 */
+}
+
+/* 唯一被位移的一层。宽度取 max-content（带子有多长由窗口说了算）。 */
+/* --band-x 登记为不继承的 <length>（2026-11-15 帧耗时取证）：没登记时浏览器把每次
+   setProperty 视为可能影响整棵子树的继承值，一帧一次重算扫过带上三扇窗的全部节点
+   ——同一趟 630px 拖拽实测样式重算 1294ms/总 1873ms（70%），p50 21.8ms≈46fps、
+   p95 43.3ms、掉帧 7；登记 inherits:false 后样式重算 60ms、p50 16.6ms 满帧、掉帧 0。
+   位移只由 .band__track 自己这一条 transform 消费（下面那行），语义一字未改；
+   不支持 @property 的浏览器退回未登记路径，只是不提速。 */
+@property --band-x { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.band__track {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: var(--band-gap);
+  width: max-content;
+  height: 100%;
+  /* 合成层隔离：只动 transform，不碰 top/left/width —— 窗口里的 canvas/DOM
+     终端网格因此不重排、不重绘，滚动只是把这块层推过去（§5.2 帧率条）。 */
+  transform: translate3d(var(--band-x, 0px), 0, 0);
+  will-change: transform;
+}
+
+/* ---- 窗口在带上：覆盖 desktop.css 的自由定位一族（缘由见文件头） -------- */
+.desk__surface .band__track .window {
+  position: relative;          /* 旧：absolute + 内联 left/top */
+  left: auto;
+  top: auto;
+  z-index: auto;               /* 旧：全局 z 序计数器；带上没有叠放这回事 */
+  flex: none;
+  width: min(max(var(--band-slot, var(--band-tier-m)), var(--band-slot-min)), var(--band-slot-cap));
+  height: 100%;                /* 旧：内联 height —— 带高即窗高，用户不谈尺寸 */
+  min-width: 0;                /* 旧：320px 下限（那是自由尺寸的兜底，带上不需要） */
+  min-height: 0;
+  /* .band / .band__view 是 pointer-events:none（带上空白要让给桌面表），
+     pointer-events 会继承——窗口这一族必须自己收回命中，否则整条带子点不动。 */
+  pointer-events: auto;
+}
+/* 宽度只有上面那一个来源（--band-slot 现在只有一个值，data-layout 恒为 single，
+   CSS 侧不再为它分档）。内容档位 data-band-tier 与手动预设 data-band-span 整族
+   退役：所有窗一样宽，焦点换窗只换高亮与落位，一个像素的尺寸都不动
+   （用户「大小是不能够调整的」）。 */
+
+/* 邻窗＝可点的切换边：左右留出来的那部分就是它露出的一截。整扇窗都吃指针
+   （wm 的 pointerdown 委托 → focus），这里只补一层「点得动」的读数：描边提一档，
+   鼠标悬上去就知道这一截是入口。不动 background——窗体底色是实底 var(--c-bg)，
+   换成浅纱会让壁纸从终端底下透出来（带内也不许铺玻璃，第八章）。 */
+.desk__surface .band__track .window[data-active="false"] {
+  border-color: color-mix(in srgb, var(--c-ink) 10%, transparent);
+}
+@media (hover: hover) {
+  .desk__surface .band__track .window[data-active="false"]:hover {
+    border-color: color-mix(in srgb, var(--c-ink) 30%, transparent);
+  }
+}
+
+/* 抓手＝标题栏：拖动它推的是带子，不是窗口（§5.1）。 */
+.desk__surface .band__track .window__bar {
+  cursor: grab;
+  touch-action: none;          /* desktop.css 同值，这里重述一遍防被旧档覆盖 */
+}
+/* 长标题不许把窗钮挤出窗体（2026-11-16 用户截图：右上角的钮被吞掉一截）：
+   desktop.css 的 .window__title 只有 overflow:hidden，没有 min-width:0——
+   flex 项的 auto 最小尺寸＝整行文字宽，标题一长就把 .window__btns 顶出右缘，
+   窗体 overflow:hidden 再把它裁掉。这里补上可收缩，标题自己吃省略号。 */
+.desk__surface .band__track .window__title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.band__view[data-dragging="true"] { cursor: grabbing; }
+.band__view[data-dragging="true"] .window__bar { cursor: grabbing; }
+
+/* ---- 终端家族吃主题色（2026-11-21 用户口径两轮，2026-11-30 扩到全部终端壳）----------
+   「主题是全局生效的，所有的都生效」＋「一体性不强」：终端窗里窗体、标题栏、页签条
+   此前吃桌面壳色、终端吃主题底色，一扇窗两截颜色 → 收到同一套 --ely-*。
+   范围只到终端壳：2026-12-13 起桌面壳、Editor 与设置那类应用统一走 Tokyo Night
+   夜色，不再有米白编程面；终端窗则按所选 ELY 配色换色，两者各守各的口径。
+   ⚠️ 2026-11-30 用户投诉「wtfutil 那扇窗上方的标签栏还是米白色」：原先只按
+   data-kind = terminal / tui 认，而 wm.js 的 kind 缺省就是窗 id（pigma / hx / lazygit /
+   yazi / fzf / glow / wtfutil 各是一个），外来 TUI 窗于是整族漏在外面。改成再加一条
+   `:has(.termfull)`——按「这扇窗里装的是终端壳」判定，新登记一个 TUI 不必再回来补名单，
+   多开第 2 扇（id 带后缀）也一并吃到。主题没读到（--ely-* 未定义）时 var() 第二参数
+   照旧落回桌面 token，属诚实降级。 */
+.desk__surface .band__track .window[data-kind="terminal"],
+.desk__surface .band__track .window[data-kind="tui"],
+.desk__surface .band__track .window:has(.termfull) {
+  background: var(--ely-bg, var(--c-bg));
+  border-color: var(--ely-border, color-mix(in srgb, var(--c-ink) 12%, transparent));
+}
+.desk__surface .band__track .window[data-kind="terminal"][data-active="true"],
+.desk__surface .band__track .window[data-kind="tui"][data-active="true"],
+.desk__surface .band__track .window[data-active="true"]:has(.termfull) {
+  border-color: var(--ely-border-strong, color-mix(in srgb, var(--c-ink) 18%, transparent));
+}
+.desk__surface .band__track .window[data-kind="terminal"] .window__bar,
+.desk__surface .band__track .window[data-kind="tui"] .window__bar,
+.desk__surface .band__track .window:has(.termfull) .window__bar {
+  background: var(--ely-bg, var(--glass-bg));
+  border-bottom-color: var(--ely-border, var(--hairline));
+  color: var(--ely-fg, var(--c-ink));
+}
+.desk__surface .band__track .window[data-kind="terminal"] .window__title,
+.desk__surface .band__track .window[data-kind="tui"] .window__title,
+.desk__surface .band__track .window:has(.termfull) .window__title {
+  color: var(--ely-fg-muted, var(--c-muted));
+}
+.desk__surface .band__track .window[data-kind="terminal"][data-active="true"] .window__title,
+.desk__surface .band__track .window[data-kind="tui"][data-active="true"] .window__title,
+.desk__surface .band__track .window[data-active="true"]:has(.termfull) .window__title {
+  color: var(--ely-fg, var(--c-ink));
+}
+/* 栏里那颗身份图标：wm.js 用 icon(app.icon, 'window__mark') 递进来，不可点。 */
+.desk__surface .band__track .window__bar .window__mark {
+  width: .875rem;
+  height: .875rem;
+  flex: none;
+}
+.desk__surface .band__track .window[data-kind="terminal"] .window__mark,
+.desk__surface .band__track .window[data-kind="tui"] .window__mark,
+.desk__surface .band__track .window:has(.termfull) .window__mark {
+  color: var(--ely-fg-subtle, var(--c-muted));
+}
+
+/* 停泊（旧「最小化」）：退出 flex 流，既不吃带宽也不吃 gap——轨道数学立刻
+   少一格；DOM 节点、视图实例、数据订阅全在原位（§5.2「绝不销毁重建」）。
+   desktop.css 的旧档用 opacity+scale+visibility 隐显，那会把窗口仍留在带上
+   占一格，所以这里连 transform 一起归零。 */
+.desk__surface .band__track .window[data-state="minimized"] {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: min(var(--band-slot), var(--band-slot-cap));
+  visibility: hidden;
+  opacity: 0;
+  transform: none;
+  pointer-events: none;
+}
+
+/* ---- compact 档（掌机/手机）：单列聚焦是缺省形态 --------------------
+   desktop.css 同档写了 `left/top/width/height !important` 的铺满规则，
+   那是给自由定位时代的一窗全屏用的；带上如果不顶回去，width:100% 在
+   max-content 轨道里会退化成「按内容撑」，槽位直接失控。故这里用
+   同 !important + 更长的选择器链把它按回轨道数学（见文件头说明）。 */
+html[data-viewport="compact"] .desk__surface .band__track .window {
+  --band-slot: var(--band-slot-cap);
+  left: auto !important;
+  top: auto !important;
+  width: var(--band-slot-cap) !important;
+  height: 100% !important;
+  min-width: 0 !important;
+}
+/* 非焦点窗在 compact 下不进带（display:none 连 gap 一起省掉）：小屏上并排挤不下
+   两扇，切窗靠键位（Alt+←/→，滚动带自己的键，未随 2026-12-11 快捷键全删）与鸟瞰
+   （原 Ctrl+O，2026-12-11 已删，现只剩岛上那颗 ▦）。这也是 compact 下 live 恒为 1、
+   布局自动落回 single 的原因。 */
+html[data-viewport="compact"] .desk__surface .band__track .window[data-active="false"]:not([data-state="minimized"]) {
+  display: none;
+}
+
+/* 底部那排圆点读数（.band__rail / .band__dots / .band__dot）整块退役：
+   2026-11-16 用户「窗口的底部有一个栏，是一个点一个点的……这个我们去掉，
+   这样的话就可以增加窗口的面积」。切换程序改点左右两侧留出来的那截邻窗
+   （上面 [data-active="false"] 的悬停描边就是它的读数），键盘等价照旧。 */
+
+/* ---- 壁纸层：照片按平滑缩放，不继承像素画口径 --------------------------
+   desktop.css 的 .desk__wall-img 已不再设 image-rendering: pixelated（默认壁纸
+   是 2560×1440 火箭照片）；这里仍用带 id 的更长选择器显式钉住 auto，防止后续
+   样式误把 nearest 加回照片壁纸。 */
+#desk-wall .desk__wall-img { image-rendering: auto; }
+
+/* ---- 顶栏「网络」那颗降级成只读状态牌 ---------------------------------
+   2026-11-29 用户批复「设置全删，连网走终端」：这颗不再开任何窗，只剩读数
+   （连着＝wifi 图标，没连＝wifi-off）。既然点了没有下一级，就不许长得像能点——
+   desktop.css:776 那套 .desk__ibtn:hover 高亮 + cursor:pointer 是按钮款，这里用
+   更高特异度按回静态牌：底色不动、透明度降一档表明不可交互。
+   图标取不到时 JS 落一枚 "WiFi" 文本顶上去，所以宽度随内容伸缩、不钉死圆底。 */
+.desk .desk__ibtn--chip {
+  width: auto;
+  min-width: 2.5rem;
+  padding: 0 0.5rem;
+  border-radius: 0.75rem;
+  gap: 0.25rem;
+  opacity: 0.62;
+  cursor: default;
+}
+.desk .desk__ibtn--chip:hover { background: none; }

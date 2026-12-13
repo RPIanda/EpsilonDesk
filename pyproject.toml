@@ -1,0 +1,68 @@
+# edesk -- project metadata ONLY.
+#
+# There is deliberately no [build-system] table and no third-party runtime
+# dependency anywhere in this file. edesk runs straight from the source tree
+# (PYTHONPATH=src, or a systemd WorkingDirectory + ExecStart pointing at the
+# entry point) on devices where installing a build toolchain is not an option.
+# Adding a build backend here would invite packaging, and packaging would
+# invite dependencies. The runtime target of the mechanism layer (L0) and of
+# everything below the L1 service assembly is the Python standard library and
+# nothing else; the one sanctioned exception is the optional server extra
+# declared at the bottom of this file, which is installed from apt on target.
+#
+# requires-python is 3.12.1 -- the same floor Microsoft uses for "fully
+# supported" in the WSL Python development guide (Ubuntu 24.04 ships
+# 3.12.3). tomllib -- the only 3.11-or-newer facility the code needs --
+# would allow 3.11, so this is project policy rather than a language rule:
+# 3.12.1 is the lowest interpreter edesk commits to run on, chosen to
+# track the official WSL support gradient across Linux distributions.
+# Grammar-level guards still pin to 3.12 syntax (see tests/test_py_compat.py).
+# Development baseline: Ubuntu 26.04 LTS (WSL and target boards), Python 3.14.
+
+[project]
+name = "edesk"
+version = "0.1.0-beta.1"
+description = "Self-contained lightweight web system panel for headless Linux servers and low-memory boards"
+readme = "README.md"
+requires-python = ">=3.12.1"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = []
+authors = [
+    { name = "RPianda" },
+]
+keywords = [
+    "system-administration",
+    "monitoring",
+    "dashboard",
+    "embedded",
+    "single-board-computer",
+    "websocket",
+]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: No Input/Output (Daemon)",
+    "Environment :: Web Environment",
+    "Intended Audience :: System Administrators",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: System :: Monitoring",
+    "Topic :: System :: Systems Administration",
+]
+
+# Explicitly empty, and guarded by tests/test_config.py: no runtime dependency
+# may be added without revisiting the memory budget of a 512 MB board. L0 and
+# the whole mechanism layer stay pure standard library.
+dependencies = []
+
+[project.optional-dependencies]
+# aiohttp appears here and only here. It belongs to the L1 service-assembly
+# layer (the HTTP listener and the WebSocket feed) and never to the mechanism
+# layer or to L0, which stay pure standard library. On a target board it is
+# installed from the distribution -- apt install python3-aiohttp -- and not
+# from PyPI, which is why it is an extra rather than a dependency: edesk
+# must still run from a bare source tree with PYTHONPATH=src and no resolver
+# in the picture.
+server = ["aiohttp>=3.13"]

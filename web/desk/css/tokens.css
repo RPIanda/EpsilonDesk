@@ -1,0 +1,345 @@
+/* ============================================================================
+   edesk desk · tokens.css
+   设计 token 唯一真源，逐条实现 DESIGN.md「Colors / Typography / Shapes /
+   Spacing」章节。参照系：Telex & Terminal（电传打字机 × 琥珀磷光终端）。
+   任何组件文件禁止出现裸数值间距/字号，一律引用这里的自定义属性。
+   色彩恰好 4 个（底/墨/强调/次强调），语义状态用「明度阶梯 + 字重 + 边框 +
+   前缀符号」五维区分，不引入新色相。
+   ========================================================================== */
+
+:root {
+  /* ---- 色彩（4 个，硬约束 ≤4）------------------------------------------ */
+  /* Tokyo Night 夜色底（2026-12-13 用户口径「默认 Tokyo Night、整屏深色，
+     不要再有米白兜底」）：壳层唯一基座，RGB 26/27/38。 */
+  --c-bg: #1a1b26;
+  /* 首帧底色（用户 2026-12-06 第 4 条「启动闪白」）：壁纸 <img decoding="async">
+     解码前、以及主题册 ely-theme.css / theme-package.css 还没到货的那几百毫秒里，
+     先铺这一层。值与 --c-bg 相同，任何解析窗口都不会露浅色。 */
+  --desk-boot-bg: #1a1b26;
+  /* Tokyo Night 主文本 · 对底对比度 10.6:1 (AAA) */
+  --c-ink: #c0caf5;
+  /* Tokyo Night 蓝，强调/活跃/焦点 · 对底对比度 6.8:1 (AA) */
+  --c-accent: #7aa2f7;
+  /* Tokyo Night 次级灰蓝，次级/离线/禁用/只读 · 对底对比度 8.1:1 (AAA) */
+  --c-muted: #a9b1d6;
+
+  /* ---- hover 深色抬升（2026-12-13 用户口径「删掉米白 token，不要留浅色兜底」）：
+     深底上的 hover/active 用更亮一档的夜色面板 + 亮字，不再反成米白；
+     抬升仍靠细边 + 轻投影。 ---------------------------------------------------- */
+  --hover-cream: #2c2e42;
+  --hover-cream-ink: #c0caf5;
+
+  /* ---- 字体角色（2 个，硬约束 ≤2）-------------------------------------- */
+  /* 2026-12-12 用户口径「字体和配色收成一个单一来源、一处声明就能直接使用」＋「整个桌面
+     同一时间只有一套主题」⇒ **这一册不再写任何随主题包的族名**。那三支栈的真值住在
+     `assets/themes/<id>/theme.json` 的 `font` 段，由 `theme_packages.font_layer` 装配、
+     `scripts/gen_theme_package.py` 生成到 `theme-package.css` 的 `:root` 段（本册之后加载，
+     同特异度后者胜）。白话：这里只是"主题层还没到货时的保底"，改字体别来改这里。
+     壳里所有样式表（components/desktop/term-full/term-tabs/files-ui/git-ui…）都只引
+     var，不写死族名，所以改一处＝全族跟着走（那条老教训：只改局部就会被反复投诉）。
+     批〇三 P-B1 甲那两族本机字体（Cascadia Mono / Consolas）留在尾巴：它们把
+     │─┌└╭━ 这类 ambiguous width 字符按 1 格画，与 term.js 的 chWidth() 同判，
+     只在包字体没到货的机器上接一把。 */
+  --font-mono: ui-monospace, "DejaVu Sans Mono", "Liberation Mono", "Cascadia Mono",
+    Consolas, monospace;
+  --font-cjk: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  /* 顶栏/Dock/窗题/按钮/应用名用 --font-ui（html[data-view="app"] 把 --font-body
+     接到它，见本册「桌面壳深色主题层」）。用户明说「窗口标题/应用名这些属于 app 的显示都算」
+     ⇒ 主题层到货后这一档与 mono 同族（都来自 theme.json），这里只留无衬线保底。 */
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+    system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  /* 正文/标签统一栈：拉丁命中 mono，CJK 逐字回落 cjk 栈 */
+  --font-body: var(--font-mono), var(--font-cjk);
+
+  /* ---- 字号阶（1.250 比例，基准 14px）---------------------------------- */
+  --text-xs: 0.6875rem;  /* 11px 微型标签、连接状态 */
+  --text-sm: 0.875rem;   /* 14px 正文默认、终端输出、指标 */
+  --text-md: 1.125rem;   /* 18px 导航项、表单标签 */
+  --text-lg: 1.375rem;   /* 22px 区块标题 */
+  --text-xl: 1.75rem;    /* 28px 页面标题 */
+  --text-2xl: 2.125rem;  /* 34px 英雄指标数值 */
+  /* 空态桌面英雄时钟（2026-11-15 用户口径「这个题我大气一点，字体要大气一点」；
+     批 F7 合同钉死档位：**主时间取视口高度的 18%~24%**，缺省 22vh 落在带中间）。
+     它不在 1.250 文本阶里——不是正文的上一档，而是整屏唯一的一块 display，
+     所以跟着视口高度走而不是宽度；上下限只防两种病态屏（极矮窗口糊成一坨、
+     4K 上撑成一面墙），正常桌面永远命中 22vh。 */
+  --text-hero: clamp(4rem, 22vh, 16rem);
+
+  /* ---- 行高 ------------------------------------------------------------- */
+  --lh-tight: 1.4;   /* 移动端收紧，增加信息密度 */
+  --lh-base: 1.6;    /* 桌面正文 */
+  --lh-metric: 2;    /* 电报指标行：14px × 2 = 28px，扫描舒适 */
+  --lh-hero: 0.9;    /* 英雄时钟：大字号收紧行盒，行与行的距离交给 .desk__hero 的 gap */
+
+  /* ---- 字重（≤2 个语义角色）-------------------------------------------- */
+  --fw-regular: 400;   /* 正文、描述 */
+  --fw-semibold: 600;  /* 标题、指标、按钮、活跃态（700 由 600 + underline 表达）*/
+
+  /* ---- 字距 ------------------------------------------------------------- */
+  --ls-tight: -0.01em; /* 大字号标题紧凑 */
+  --ls-normal: 0;      /* 正文默认 */
+  --ls-label: 0.08em;  /* 英文区块标签（SERVICES / TERMINAL）*/
+  --ls-wide: 0.12em;   /* 警告态语义加强 */
+  --ls-hero: 0.34em;   /* 英雄时钟日期行的疏排：28px 汉字压 0.12em 会挤成一块，疏到能数出笔画 */
+
+  /* ---- 间距（4/8 基数，禁 magic number）-------------------------------- */
+  --sp-1: 0.25rem;   /* 4px  图标与文字、紧凑间隙 */
+  --sp-2: 0.5rem;    /* 8px  行内元素、输入框内边距 */
+  --sp-3: 0.75rem;   /* 12px 按钮垂直内边距 */
+  --sp-4: 1rem;      /* 16px 组件间距、卡片内边距 */
+  --sp-6: 1.5rem;    /* 24px 区块内间距 */
+  --sp-8: 2rem;      /* 32px 区块间间距 */
+  --sp-12: 3rem;     /* 48px 大区块间距 */
+  --sp-16: 4rem;     /* 64px 页面级留白 */
+  --sp-24: 6rem;     /* 96px 首屏顶部留白（桌面）*/
+
+  /* ---- 边框 ------------------------------------------------------------- */
+  --bw-thin: 1px;
+  --bw-accent: 2px;
+  --bw-double: 3px;  /* double 需 ≥3px 才能渲染双线 */
+  --border-thin: var(--bw-thin) solid var(--c-muted);     /* 分隔线、区块边界 */
+  --border-accent: var(--bw-accent) solid var(--c-accent); /* 按钮、活跃元素 */
+  --border-dashed: var(--bw-thin) dashed var(--c-muted);   /* 离线、骑缝线 */
+  --border-double: var(--bw-double) double var(--c-accent);/* 危险/关键 */
+
+  /* ---- 圆角（参照系：直角，如打印纸与终端字符网格）--------------------- */
+  --radius: 0;
+  /* macOS 玻璃壳融合（2026-09-24 用户拍板，桌面壳深色玻璃层专用）：
+     窗口/弹层大圆角 + 控件中圆角 + 胶囊跑道圆；非 app 视图仍走 --radius:0 直角。 */
+  --radius-window: 16px;
+  --radius-pill: 999px;
+
+  /* ---- 材质细节（2 种，硬约束 ≤2）-------------------------------------- */
+  /* 1. 磷光扩散：仅用于 accent 色英雄指标数值，透明度上限 15% */
+  --bloom-accent: 0 0 4px rgba(122, 162, 247, 0.15);
+  --bloom-accent-strong: 0 0 8px rgba(122, 162, 247, 0.3); /* 用户触发更新反馈，200ms */
+  /* 2. 骑缝线：电传纸带进纸孔边缘，dashed border-left */
+  --perforation: var(--bw-thin) dashed var(--c-muted);
+
+  /* ---- 焦点环（键盘焦点必须可见，不用浏览器默认 outline）---------------- */
+  /* 批卅Х：银白线框取代旧 accent 蓝环（用户目检批复「蓝框不好看，
+     要银白色线框包裹整个图标」）；不随 ⌘K 换主题变蓝紫。 */
+  --focus-ring: var(--bw-accent) solid #c9ced8;
+  --focus-offset: 2px;
+  --focus-ring-invert: var(--bw-accent) solid var(--c-bg); /* hover 反色态下的内环 */
+  --focus-halo: 0 0 0 4px rgba(201, 206, 216, 0.85);       /* hover 反色态下的外环 */
+
+  /* ---- 动效时长与缓动（用户触发反馈，MOTION.md §三 白名单）------------- */
+  --dur-fast: 120ms;   /* 按钮 hover 反色 */
+  --dur-value: 200ms;  /* 指标值更新闪烁 */
+  --dur-flip: 150ms;   /* 服务状态符号翻转 */
+  --ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-inout: ease-in-out;
+  /* 入场 stagger：单行 60ms，行间 40ms，6 行总时长 260ms < 300ms */
+  --stagger-row: 60ms;
+  --stagger-gap: 40ms;
+  /* 胶囊岛形变（MOTION.md §一：island-spring，唯一允许的非全局曲线） */
+  --dur-island: 180ms;
+  --ease-island: cubic-bezier(0.32, 0.72, 0, 1);
+  /* S Bar（桌面 P3，docx《桌面视觉与交互规范》）：形变 280–360ms 展 /
+     220–280ms 收，曲线固定 cubic-bezier(0.2,0.8,0.2,1)，行内容 stagger
+     20–30ms。登录页胶囊岛继续用上面 180ms 档，两套并存互不覆盖。 */
+  --dur-sbar-in: 180ms;   /* 320→180：2026-09-26 用户批注「不够灵敏，放上去就会变掉」 */
+  --dur-sbar-out: 250ms;
+  --ease-sbar: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --sbar-stagger: 24ms;
+
+  /* ---- 布局尺寸（供 layout.css / views 引用，禁散落 magic number）------ */
+  --sidebar-w: 10rem;      /* 160px 固定侧边栏宽度（桌面 2col）*/
+  --grid-cols: 12;         /* 桌面显式网格列数 */
+  --grid-cols-compact: 4;  /* 移动单列流网格列数 */
+  --header-h: 3rem;        /* 48px header 高度 */
+  --tabbar-h: 3rem;        /* 48px 底部 Tab 高度（不含 safe-area）*/
+  --hit-min: 3rem;         /* 48px 主触控目标 */
+  --hit-sm: 2.75rem;       /* 44px 次级触控目标 */
+  --bar-chars: 20;         /* 桌面指标 bar 字符宽 */
+  --bar-chars-compact: 14; /* 移动指标 bar 字符宽 */
+
+  /* ---- 语义状态前缀符号（集中定义，供 JS 与 CSS 共用同一套）----------- */
+  --sym-normal: "●";
+  --sym-active: "▶";
+  --sym-warn: "▲";
+  --sym-danger: "■";
+  --sym-offline: "○";
+  --sym-readonly: "◇";
+}
+
+/* 全局基准：等宽、tabular-nums、Tokyo Night 夜色底、亮字 */
+html {
+  color-scheme: dark;
+  /* 画布底（用户 2026-12-06 第 4 条「启动闪白」）：本册是第一个到货的样式表，
+     Chromium 边解析边应用，所以 app 视图那一块到货之前，画布吃的是这一条。
+     2026-12-13 起固定 Tokyo Night 底色，不再随 ELY 主题翻成浅色。 */
+  background: var(--desk-boot-bg);
+  color: var(--c-ink);
+  font-family: var(--font-body);
+  font-size: 100%; /* 16px 根，rem 基准；组件字号走 --text-* */
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums; /* 数字等宽，指标读数不抽动 */
+  font-synthesis: weight; /* 无 700 字面时用 600 合成 */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior-y: none; /* 禁下拉刷新/回弹触发导航 */
+}
+
+/* 桌面那一层的底（用户 2026-12-06 第 4 条「启动闪白」）：壁纸照片是逐行解码的，
+   没解出的那半屏露的就是 body / .desk 的底色。此前的浅色兜底（纸白）在
+   2026-12-13 用户口径「整屏深色、不要浅色兜底」下删除；这三条一律钉在
+   本册＝第一个到货的样式表里，谁先到都不会露浅色。
+   特异度：body 那条 (0,2,1) 压 layout.css:47 的 body (0,0,1)；.desk 那条 (0,2,2)
+   压 desktop.css:26 的 .desk (0,1,0) 与 :726 的 html[data-desk-layout] .desk (0,2,1)。
+   一律用 --desk-boot-bg（Tokyo Night 夜色），不跟 ELY 主题指针翻色。 */
+html[data-view="app"] body { background: var(--desk-boot-bg); }
+html[data-view="app"] body .desk { background: var(--desk-boot-bg); }
+/* 壁纸层自己也有一支 var(--c-bg) 兜底（desktop.css:56「图挂了的兜底」），
+   它是 inset:0 的整屏层，排在 .desk 之上——只改 .desk 的话，照片解码前那几十毫秒
+   露出来的仍是它涂的底色。同一条底一起按掉，特异度 (0,2,2) 压过它的 (0,1,0)。 */
+html[data-view="app"] body .desk__wall { background: var(--desk-boot-bg); }
+
+/* ==========================================================================
+   桌面壳深色主题层（2026-12-13 用户口径：默认 Tokyo Night、整屏深色）
+   仅作用于 html[data-view="app"]（桌面）。
+   壳层基座是**固定的 Tokyo Night 夜色**：即使 ELY 配色切到 solarized-light
+   这类浅色主题，桌面壳、窗口、菜单、设置、文件管理器与编辑器也不会回退米白；
+   ELY 主题色只作用于终端家族（scroll_band.css）。
+   字色主题 indigo（缺省）/ aubergine 只换 accent/muted 两个前景令牌，背景不动；
+   档位存 localStorage edesk.theme，⌘K 循环。
+   对比度实测（vs #1a1b26）：ink 10.6:1；indigo accent 6.8 · muted 8.1；
+   aubergine accent 7.4 · muted 8.6，全过 AA（正文与次级字均 AAA）。
+   ========================================================================== */
+html[data-view="app"] {
+  color-scheme: dark;
+  /* 首帧不许露浅色：见上面 --desk-boot-bg。这里只改 html 自己这一层的
+     background，与壳层 token 同值；ELY 主题指针不参与壳底色。 */
+  background: var(--desk-boot-bg);
+  --c-bg: #1a1b26;      /* Tokyo Night 夜色底 */
+  --c-ink: #c0caf5;     /* Tokyo Night 主文本 */
+  --c-accent: #7aa2f7;  /* Tokyo Night 蓝 */
+  --c-muted: #a9b1d6;   /* Tokyo Night 次级灰蓝 */
+  --hover-cream: #2c2e42;      /* 深色 hover 面板：亮一档的夜色 */
+  --hover-cream-ink: #c0caf5;  /* hover 面板上的亮字 */
+  --font-body: var(--font-ui);  /* 壳层转无衬线；数据层组件各自命中 mono */
+
+  /* 直角→圆角：内容件 10px 档，窗口/弹层 16px 档（--radius-window 全局已定） */
+  --radius: 10px;
+
+  /* 玻璃材质（顶栏/Dock/⌘K 专属；窗口本体保持实色夜色）。
+     桌面 P3（2026-09-25 docx 阶梯）：alpha 档位沿用——背景纱 .18 /
+     S Bar .62 / P·D Bar .58（正常混合，禁预乘）；blur 深度保留三修
+     用户拍板的 28px 档（docx 建议 12–18px，用户批复以质感为准）。 */
+  --glass-bg: rgba(36, 40, 59, 0.62);
+  --sbar-bg: rgba(22, 22, 30, 0.72);          /* S Bar：更实一档，压住壁纸 */
+  --glass-bg-strong: rgba(41, 46, 66, 0.94);
+  --glass-blur: blur(28px) saturate(1.35);
+  --glass-edge: 1px solid rgba(122, 162, 247, 0.18); /* 玻璃缘冷光 */
+  /* 全幅薄纱：docx 背景档，按夜色染色。2026-09-25 用户批注撤掉磨砂
+     模糊（--desk-veil-blur 退役），壁纸保持锐利，只留这层极淡底色。 */
+  --desk-veil-bg: rgba(26, 27, 38, 0.18);
+  /* 纱幔遮罩（⌘K/模态）：夜色半透 */
+  --scrim-bg: rgba(10, 11, 20, 0.55);
+
+  /* ---- 语义档位色（eDesk 设计规范 v1.0 §2/§12 · 2026-09-30 用户拍板）:
+       Tokyo Night ANSI 三档，只在需要处点亮一档，不铺面。
+       对比度 vs #1a1b26：ok 9.4 · danger 6.5 · orchid 7.4，全过 AA。 */
+  --c-ok: #9ece6a;       /* Tokyo Night 绿：已连接/运行中/成功 */
+  --c-danger: #f7768e;   /* Tokyo Night 红：删除/断电等破坏性操作 */
+  --c-orchid: #bb9af7;   /* Tokyo Night 紫：文件类型等点缀档 */
+  /* Media 频谱四档（批册⑨）：画布只能从 token 层取 RGB（W-0），所以这里钉成
+     可采样的一族，全部来自 Tokyo Night ANSI：蓝 / 绿 / 紫 / 青。字色主题
+     （⌘K indigo/aubergine）不改这四档——主题换的是 accent/muted 两枚字色。 */
+  --viz-lo: #7aa2f7;             /* 蓝 */
+  --viz-mid: #9ece6a;            /* 绿 */
+  --viz-hi: #bb9af7;             /* 紫 */
+  --viz-air: #7dcfff;            /* 青 */
+  /* 眩光遮罩（Dimming Overlay）：纯黑半透，三档由 ::after 的 dataset 选择 */
+  --desk-dim-1: 0.20;
+  --desk-dim-2: 0.28;
+  --desk-dim-3: 0.35;
+
+  /* 光影层级（深色下阴影负责压深；大范围低透明）。
+     --shadow-glass 保留内缘高光一条（inset 上沿冷光线）。 */
+  --shadow-glass: inset 0 1px 0 rgba(192, 202, 245, 0.10), 0 1px 2px rgba(0, 0, 0, 0.50), 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-lift:  0 1px 3px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.38);
+  --shadow-float: 0 2px 8px rgba(0, 0, 0, 0.45), 0 24px 64px rgba(0, 0, 0, 0.55);
+  --hairline: 1px solid rgba(192, 202, 245, 0.10);      /* 无边框设计的"色差"分隔 */
+  --hover-veil: rgba(192, 202, 245, 0.08);              /* 托盘/坞圆形 hover 高亮 */
+
+  /* 深色语境重定标的线与材质 */
+  --border-thin: var(--bw-thin) solid rgba(192, 202, 245, 0.14);
+  --border-dashed: var(--bw-thin) dashed rgba(192, 202, 245, 0.22);
+  --perforation: var(--bw-thin) dashed rgba(192, 202, 245, 0.20);
+}
+
+/* ---- Tokyo Night 生效时，壳层语义 token 同步映射到主题包的 --ely-* ----
+   值同源（#1a1b26 / #c0caf5 …）：主题包换色时壳跟着真值走，而不是壳里另存一份。
+   第二参数是首帧兜底（theme-package.css / ely-theme.css 还没到货时）。
+   必须排在 indigo/aubergine 之前：那两档只换前景字色，不能被这里盖回去。
+   只映射「底/字/强调/次级/语义色/线」，玻璃与阴影留在上面的夜色档。 */
+html[data-view="app"][data-ely-theme="tokyo-night"] {
+  --c-bg: var(--ely-bg, #1a1b26);
+  --c-ink: var(--ely-fg, #c0caf5);
+  --c-accent: var(--t-4, #7aa2f7);
+  --c-muted: var(--t-7, #a9b1d6);
+  --c-ok: var(--t-2, #9ece6a);
+  --c-danger: var(--t-1, #f7768e);
+  --c-orchid: var(--t-5, #bb9af7);
+  --viz-lo: var(--t-4, #7aa2f7);
+  --viz-mid: var(--t-2, #9ece6a);
+  --viz-hi: var(--t-5, #bb9af7);
+  --viz-air: var(--t-6, #7dcfff);
+  --hover-cream: var(--ely-active, #2c2e42);
+  --hover-cream-ink: var(--ely-fg, #c0caf5);
+  --hairline: var(--bw-thin) solid var(--ely-border, rgba(192, 202, 245, 0.10));
+  --border-thin: var(--bw-thin) solid var(--ely-border, rgba(192, 202, 245, 0.14));
+  --border-dashed: var(--bw-thin) dashed var(--ely-border-strong, rgba(192, 202, 245, 0.22));
+  --perforation: var(--bw-thin) dashed var(--ely-border, rgba(192, 202, 245, 0.20));
+}
+
+/* ---- 字色主题 A · indigo：深蓝 × 夜色（缺省；背景不动）------------------- */
+html[data-view="app"]:not([data-theme]),
+html[data-view="app"][data-theme="indigo"] {
+  --c-accent: #7aa2f7;  /* Tokyo Night 蓝：vs #1a1b26 6.8:1 */
+  --c-muted: #a9b1d6;   /* 冷灰蓝：次级字 8.1:1 */
+  --bloom-accent: 0 0 6px rgba(122, 162, 247, 0.20);
+  --bloom-accent-strong: 0 0 10px rgba(122, 162, 247, 0.34);
+}
+
+/* ---- 字色主题 B · aubergine：乌班图深紫 × 夜色 ------------------------------ */
+html[data-view="app"][data-theme="aubergine"] {
+  --c-accent: #bb9af7;  /* Tokyo Night 紫：vs #1a1b26 7.4:1 */
+  --c-muted: #c3b1d9;   /* 灰藕紫：次级字 8.6:1 */
+  --bloom-accent: 0 0 6px rgba(187, 154, 247, 0.20);
+  --bloom-accent-strong: 0 0 10px rgba(187, 154, 247, 0.34);
+}
+
+/* 选区统一走 Tokyo Night 深蓝紫（编辑器 textarea 与普通文本同一条）。
+   color: inherit 保住编辑器 textarea 的透明字色（高亮层在它下面）。 */
+::selection {
+  background: color-mix(in srgb, var(--c-accent) 32%, transparent);
+  color: inherit;
+}
+
+/* 全局 prefers-reduced-motion 降级：移除所有动画/过渡（MOTION.md §五 第 0 条）*/
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   批 XZG（2026-10-24）· 传统布局骨架尺寸 —— 只追加新 token，既有值一字未动。
+   两套可切换布局（Windows 传统 / Ubuntu 传统）的栏宽栏高唯一真源：
+   desktop.css 用它同时裁桌面表（工作区）与画栏本体，两处永远对齐。
+   含 safe-area：刘海/手势条机型上栏体加高，工作区跟着让。
+   ========================================================================== */
+html[data-view="app"] {
+  --shell-bar-h: 48px;     /* 任务栏 / 顶部面板栏高（12 档 × 4） */
+  --shell-dock-w: 56px;    /* 布局 B 左侧竖排 Dock 宽 */
+  --shell-safe-b: calc(var(--shell-bar-h) + env(safe-area-inset-bottom));
+  --shell-safe-t: calc(var(--shell-bar-h) + env(safe-area-inset-top));
+}

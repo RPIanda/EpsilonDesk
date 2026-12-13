@@ -1,0 +1,23 @@
+{
+  "thresholds": { "beat_interval": 10.0, "missed": 30.0, "grace": 40.0, "recycle": 45.0 },
+  "vectors": [
+    { "state": "active",     "signal": "connect",      "socket_open": true,  "silence": 0,   "expect_state": "active",    "expect_action": "renew" },
+    { "state": "lost",       "signal": "connect",      "socket_open": true,  "silence": 99,  "expect_state": "active",    "expect_action": "renew" },
+    { "state": "active",     "signal": "beat",         "socket_open": true,  "silence": 0,   "expect_state": "active",    "expect_action": "renew" },
+    { "state": "frozen",     "signal": "beat",         "socket_open": true,  "silence": 0,   "expect_state": "active",    "expect_action": "renew" },
+    { "state": "active",     "signal": "beat",         "socket_open": false, "silence": 0,   "expect_state": "lost",      "expect_action": "stop" },
+    { "state": "active",     "signal": "blur",         "socket_open": true,  "silence": 12,  "expect_state": "active",    "expect_action": "renew" },
+    { "state": "throttled",  "signal": "blur",         "socket_open": true,  "silence": 5,   "expect_state": "throttled", "expect_action": "renew" },
+    { "state": "active",     "signal": "hide",         "socket_open": true,  "silence": 3,   "expect_state": "throttled", "expect_action": "renew" },
+    { "state": "throttled",  "signal": "show",         "socket_open": true,  "silence": 2,   "expect_state": "active",    "expect_action": "renew" },
+    { "state": "throttled",  "signal": "focus",        "socket_open": true,  "silence": 1,   "expect_state": "active",    "expect_action": "renew" },
+    { "state": "active",     "signal": "tick",         "socket_open": true,  "silence": 15,  "expect_state": "active",    "expect_action": "renew" },
+    { "state": "active",     "signal": "tick",         "socket_open": true,  "silence": 41,  "expect_state": "frozen",    "expect_action": "hold" },
+    { "state": "throttled",  "signal": "tick",         "socket_open": true,  "silence": 41,  "expect_state": "frozen",    "expect_action": "hold" },
+    { "state": "frozen",     "signal": "tick",         "socket_open": true,  "silence": 120, "expect_state": "frozen",    "expect_action": "hold" },
+    { "state": "frozen",     "signal": "tick",         "socket_open": false, "silence": 5,   "expect_state": "lost",      "expect_action": "stop" },
+    { "state": "lost",       "signal": "tick",         "socket_open": false, "silence": 20,  "expect_state": "lost",      "expect_action": "stop" },
+    { "state": "lost",       "signal": "tick",         "socket_open": false, "silence": 46,  "expect_state": "lost",      "expect_action": "recycle" },
+    { "state": "active",     "signal": "socket_close", "socket_open": true,  "silence": 0,   "expect_state": "lost",      "expect_action": "stop" }
+  ]
+}

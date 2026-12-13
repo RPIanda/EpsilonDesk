@@ -1,0 +1,957 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ELYTerminal v0.1.3 · 忠实网页原型</title>
+<!--
+  TL;DR（大白话）：这一页把 ELYTerminal v0.1.3（Rust + GPUI 的三栏终端）的「观感」按源码逐值搬到浏览器里。
+  左 Sessions / 中 Terminal / 右 Git|Files；栏宽默认 240、可拖 160–960；窗口 1200×760、最小 100×100；
+  终端 JetBrains Mono 13 / 行高 1.2 / 内边距 10×8 / 光标 Block 闪 600ms / 背景透明度 0.88 的玻璃；
+  没有滚动条、没有状态栏；Sessions 行的状态灯是 3×3 点阵 orb（80ms 一步、波纹 1.2s）；
+  14 款主题里 12 款的 16+6 色逐字取自 assets/themes/*，UI 的 chrome 色全部由终端色按 tint(share)=bg.mix(fg,share) 派生。
+  证据全部来自 docs/draft/ely-terminal/spec.md（逐值带 src/xxx.rs:行 出处）；Ely 组件库未随附导致的未知值一律标「待核」，不编。
+  打开方式：file:// 双击（走 http 会被 CSP 剥内联样式）。
+-->
+<style>
+:root{
+  --tsize:13px; --tlh:1.2; --padx:10px; --pady:8px; --opacity:.88;
+  --win-w:1200px; --win-h:760px; --col-s:240px; --col-p:240px;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  font:400 13px/1.5 "Segoe UI", system-ui, sans-serif;
+  background:#0b0d12; color:#e6e6e6; overflow:hidden;
+}
+/* 桌面壁纸层：用来让 0.88 的玻璃透出东西看 */
+.desk{position:fixed; inset:0; display:grid; place-items:center;
+  background:
+    radial-gradient(60% 50% at 22% 18%, #7a3fa8 0%, transparent 60%),
+    radial-gradient(50% 45% at 78% 30%, #1f6f8b 0%, transparent 62%),
+    radial-gradient(70% 60% at 50% 92%, #b4552d 0%, transparent 58%),
+    linear-gradient(160deg,#141a26 0%,#0b0d12 100%);
+}
+.desk[data-wall="light"]{background:
+    radial-gradient(60% 50% at 22% 18%, #f2b7d8 0%, transparent 60%),
+    radial-gradient(50% 45% at 78% 30%, #9fd8e8 0%, transparent 62%),
+    radial-gradient(70% 60% at 50% 92%, #ffd9a0 0%, transparent 58%),
+    linear-gradient(160deg,#f6f2ea 0%,#e8e2d6 100%)}
+
+/* ---------- 顶部工具条（原型自带，不属于被复刻的程序） ---------- */
+.pagebar{position:fixed; top:0; left:0; right:0; z-index:60; display:flex; gap:6px; align-items:center;
+  padding:6px 10px; background:#000a; backdrop-filter:blur(8px); font-size:12px}
+.pagebar b{color:#9fd8e8; font-weight:600}
+.pagebar .sp{flex:1}
+.pb{border:1px solid #ffffff2e; background:#ffffff14; color:#eee; border-radius:6px; padding:3px 8px; cursor:pointer; font:inherit}
+.pb[aria-pressed="true"]{background:#9fd8e8; color:#08131a; border-color:#9fd8e8}
+.pb kbd{font:400 10px/1 ui-monospace,monospace; background:#0006; border-radius:3px; padding:1px 3px; margin-left:4px}
+
+/* ---------- 窗体：玻璃 + 客户区装饰 ---------- */
+.win{position:relative; width:var(--win-w); height:var(--win-h); min-width:100px; min-height:100px;
+  display:flex; flex-direction:column; border-radius:10px; overflow:hidden;
+  background:var(--glass); border:1px solid var(--border);
+  box-shadow:0 24px 70px #000a; backdrop-filter:blur(30px) saturate(1.4);
+  color:var(--fg)}
+.win.noblur{backdrop-filter:none}
+.tbar{height:38px; flex:0 0 38px; display:flex; align-items:center; gap:6px; padding:0 8px;
+  background:var(--sunken); border-bottom:1px solid var(--border); user-select:none}
+.ibtn{width:26px; height:26px; border:0; border-radius:6px; background:transparent; color:var(--fg-muted);
+  display:grid; place-items:center; cursor:pointer; font-size:14px}
+.ibtn:hover{background:var(--hover); color:var(--fg)}
+.ibtn:active{background:var(--active)}
+.tbar .title{flex:1; text-align:left; font-size:12px; color:var(--fg-muted);
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+/* 右端容器 = workspace.rs:368-373 `end`：先齿轮再右钮，gap_2=8px。
+   caption 钮由 Ely 组件库绘制（WindowDecorations::Client，app.rs:123-124），尺寸/间距/
+   悬停色在 ely-gpui-component 里、本机不可核 ⇒ 这里按 Windows 11 惯例自绘近似，标【待核】。 */
+.tbar .end{margin-left:auto; display:flex; align-items:center; gap:8px}
+.caption{display:flex; align-items:center}
+.caption button{width:46px; height:32px; border:0; background:transparent; color:var(--fg-muted);
+  display:grid; place-items:center; font-size:11px; cursor:default; font-family:inherit}
+.caption button:hover{background:var(--hover); color:var(--fg)}
+.caption .x:hover{background:var(--danger); color:#fff}
+
+.cols{flex:1; display:flex; min-height:0}
+.col{display:flex; flex-direction:column; min-height:0; min-width:0}
+.col--sessions{flex:0 0 var(--col-s); background:var(--sunken); border-right:1px solid var(--border)}
+.col--panel{flex:0 0 var(--col-p); background:var(--sunken); border-left:1px solid var(--border)}
+.col--term{flex:1; position:relative}
+.col.off{display:none}
+.chead{height:30px; flex:0 0 30px; display:flex; align-items:center; gap:6px; padding:0 8px;
+  font-size:11px; color:var(--fg-subtle)}
+.chead .grow{flex:1}
+.split{width:4px; flex:0 0 4px; cursor:col-resize; background:transparent}
+.split:hover{background:var(--border-strong)}
+
+/* ---------- Sessions 列表 ---------- */
+.slist{flex:1; overflow-y:auto; padding:4px}
+.srow{display:flex; align-items:center; gap:4px; padding:6px 8px; border-radius:6px; cursor:pointer; position:relative}
+.srow:hover{background:var(--hover)}
+.srow.on{background:var(--active)}
+.srow .txt{flex:1; min-width:0}
+.srow .t{font-size:12px; color:var(--fg); overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.srow.strong .t{font-weight:600}
+.srow .d{font-size:11px; color:var(--fg-subtle); overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.srow .close{width:20px; height:20px; border:0; border-radius:5px; background:transparent; color:var(--fg-subtle);
+  display:none; place-items:center; cursor:pointer; font-size:12px}
+.srow:hover .close{display:grid}
+.srow .close:hover{background:var(--active); color:var(--fg)}
+.srow .bell{color:var(--warning); font-size:12px}
+.more{padding:6px 10px; font-size:11px; color:var(--fg-subtle); cursor:pointer}
+.more:hover{color:var(--fg)}
+/* orb：24px 盒、4px 点、2px 间隙、80ms 步 */
+.orb{width:24px; height:24px; flex:0 0 24px; display:grid; grid-template-columns:repeat(3,4px);
+  grid-auto-rows:4px; gap:2px; place-content:center}
+.orb i{width:4px; height:4px; border-radius:50%; background:var(--orb-c); opacity:.12}
+/* orb 悬停富卡片 */
+.tip{position:fixed; z-index:80; max-width:300px; max-height:calc(100vh - 48px); overflow-y:auto;
+  background:var(--tooltip-bg); color:var(--fg); border:1px solid var(--border-strong);
+  border-radius:8px; padding:8px 10px; font-size:11px; line-height:1.6; box-shadow:0 10px 30px #0008; display:none}
+.tip.show{display:block}
+.tip .h{color:var(--fg-muted); margin-bottom:2px}
+
+/* ---------- Terminal ---------- */
+.term{flex:1; overflow:hidden; padding:var(--pady) var(--padx);
+  font:400 var(--tsize)/var(--tlh) "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color:var(--fg); white-space:pre; cursor:text; position:relative}
+.term .ln{min-height:calc(var(--tsize) * var(--tlh))}
+.term .dim{opacity:.66}
+.term .it{font-style:italic}
+.term .u1{text-decoration:underline}
+.term .u2{text-decoration:underline double}
+.term .uc{text-decoration:underline wavy}
+.term .ud{text-decoration:underline dotted}
+.term .uh{text-decoration:underline dashed}
+.term .st{text-decoration:line-through}
+.term .inv{background:var(--fg); color:var(--bg)}
+.term .hid{color:var(--bg)}
+.term .lnk{color:var(--link); text-decoration:underline}
+.term .sel{background:var(--selection)}
+.term .mk{background:var(--warn-a25)}
+.term .mk.cur{background:var(--warn-a55)}
+.term .cur{display:inline-block; width:1ch; height:calc(var(--tsize) * var(--tlh));
+  vertical-align:text-bottom; background:var(--cur); color:var(--cur-t);
+  animation:blink 1.2s steps(1) infinite}
+.term .cur.hollow{background:transparent; box-shadow:inset 0 0 0 1px var(--cur)}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.term.nofocus .cur{animation:none; opacity:1}
+.swatch{display:inline-block; width:1ch; height:calc(var(--tsize) * var(--tlh)); vertical-align:text-bottom}
+/* 查找框：上 8 右 16 */
+.find{position:absolute; top:8px; right:16px; z-index:5; display:none; gap:4px; align-items:center;
+  background:var(--overlay); border:1px solid var(--border-strong); border-radius:8px; padding:4px 6px}
+.find.show{display:flex}
+.find input{width:160px; background:var(--sunken); border:1px solid var(--border); border-radius:5px;
+  color:var(--fg); font:400 12px/1.4 "JetBrains Mono",monospace; padding:3px 6px; outline:none}
+.find input:focus{border-color:var(--focus)}
+.find .n{font-size:11px; color:var(--fg-subtle); min-width:34px; text-align:right}
+/* 框线几何自绘演示（canvas，boxes.rs 规则翻译） */
+.geo{position:absolute; left:16px; bottom:12px; z-index:4; background:var(--overlay);
+  border:1px solid var(--border); border-radius:8px; padding:6px 8px; display:none}
+.geo.show{display:block}
+.geo .cap{font-size:10px; color:var(--fg-subtle); margin-bottom:2px}
+
+/* ---------- 右栏 Git / Files ---------- */
+.seg{display:flex; justify-content:center; padding:8px 8px 4px}
+.seg .box{display:flex; background:var(--overlay); border:1px solid var(--border); border-radius:7px; padding:2px; gap:2px}
+.seg button{border:0; background:transparent; color:var(--fg-muted); font:inherit; font-size:11px;
+  padding:3px 14px; border-radius:5px; cursor:pointer}
+.seg button.on{background:var(--active); color:var(--fg)}
+.pbody{flex:1; overflow-y:auto; padding:4px 8px 12px; font-size:12px}
+.pbody.hide{display:none}
+.ghead{display:flex; align-items:center; gap:6px; padding:6px 2px; color:var(--fg)}
+.ghead .ic{color:var(--fg-subtle)}
+.gsec{margin-top:8px; padding:2px 8px; font-size:10px; font-weight:600; letter-spacing:.04em;
+  text-transform:uppercase; color:var(--fg-muted)}
+.grow{display:flex; align-items:center; gap:6px; padding:3px 8px; border-radius:5px; cursor:pointer}
+.grow:hover{background:var(--hover)}
+.grow .st{width:12px; text-align:center; font:600 11px/1 "JetBrains Mono",monospace}
+.grow .p{flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--fg)}
+.grow .ic{color:var(--fg-subtle); font-size:11px}
+.st.M{color:var(--warning)} .st.A{color:var(--success)} .st.D{color:var(--danger)}
+.st.U{color:var(--success)} .st.R{color:var(--info)} .st.\!{color:var(--danger)} .st.q{color:var(--success)}
+.cinput{margin:8px 8px 0; border:1px solid var(--border); border-radius:7px; background:var(--sunken); padding:6px}
+.cinput input,.cinput textarea{width:100%; background:transparent; border:0; outline:none; resize:none;
+  color:var(--fg); font:400 12px/1.5 "JetBrains Mono",monospace}
+.cinput textarea{height:34px}
+.cinput .bar{display:flex; justify-content:flex-end; margin-top:4px}
+.btn{border:1px solid var(--border-strong); background:var(--accent); color:var(--on-accent);
+  border-radius:6px; padding:3px 12px; font:inherit; font-size:11px; cursor:pointer}
+.btn:hover{background:var(--accent-hover)}
+.btn.ghost{background:transparent; color:var(--fg)}
+.btn.ghost:hover{background:var(--hover)}
+.commit{padding:5px 8px; border-radius:6px; cursor:pointer}
+.commit:hover{background:var(--hover)}
+.commit .s{color:var(--fg); overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.commit .m{font:400 10px/1.5 "JetBrains Mono",monospace; color:var(--fg-subtle)}
+.tree{padding:2px 0}
+.tnode{display:flex; align-items:center; gap:6px; padding:3px 6px; border-radius:5px; cursor:pointer}
+.tnode:hover{background:var(--hover)}
+.tnode .ic{color:var(--fg-subtle); width:14px; text-align:center}
+.tnode .nm{flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.tnode .note{font:600 10px/1 "JetBrains Mono",monospace}
+.tnode.l1{padding-left:22px} .tnode.l2{padding-left:38px}
+
+/* ---------- 设置窗 900×640 ---------- */
+.settings{position:fixed; z-index:70; left:50%; top:50%; width:900px; height:640px;
+  transform:translate(-50%,-50%) scale(.96); opacity:0; pointer-events:none;
+  display:flex; border-radius:10px; overflow:hidden; color:var(--fg);
+  background:var(--glass); border:1px solid var(--border);
+  box-shadow:0 30px 90px #000c; backdrop-filter:blur(30px);
+  transition:opacity .18s ease, transform .18s ease}
+.settings.show{opacity:1; pointer-events:auto; transform:translate(-50%,-50%) scale(1)}
+.snav{flex:0 0 200px; background:var(--sunken); border-right:1px solid var(--border); padding:8px; overflow-y:auto}
+.snav .t{padding:6px 8px; font-size:11px; color:var(--fg-subtle); text-transform:uppercase; letter-spacing:.05em}
+.snav .item{display:flex; align-items:center; gap:8px; padding:7px 8px; border-radius:6px; cursor:pointer; font-size:12px; color:var(--fg-muted)}
+.snav .item:hover{background:var(--hover)}
+.snav .item.on{background:var(--active); color:var(--fg)}
+.spage{flex:1; overflow-y:auto; padding:24px; display:flex; flex-direction:column; gap:24px}
+.spage.hide{display:none}
+.sec{display:flex; flex-direction:column; gap:10px}
+.sec>h4{font-size:12px; font-weight:600; color:var(--fg); text-transform:uppercase; letter-spacing:.05em}
+.row{display:flex; align-items:center; gap:12px}
+.row .lab{flex:0 0 220px; font-size:12px; color:var(--fg)}
+.row .ctl{flex:1; display:flex; align-items:center; gap:8px}
+.sw{width:34px; height:20px; border-radius:999px; background:var(--fg-disabled); position:relative; cursor:pointer; flex:0 0 34px;
+  transition:background .15s}
+.sw::after{content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%;
+  background:var(--bg); transition:transform .15s}
+.sw.on{background:var(--accent)}
+.sw.on::after{transform:translateX(14px); background:var(--on-accent)}
+.num{width:76px; background:var(--sunken); border:1px solid var(--border); border-radius:6px; color:var(--fg);
+  font:400 12px/1.4 "JetBrains Mono",monospace; padding:4px 6px; outline:none}
+.num:focus{border-color:var(--focus)}
+input[type=range]{flex:1; accent-color:var(--accent)}
+.tgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px}
+.tcard{border:1px solid var(--border); border-radius:8px; padding:10px; cursor:pointer; background:var(--sunken)}
+.tcard:hover{background:var(--hover)}
+.tcard.on{border-color:var(--focus); box-shadow:0 0 0 1px var(--focus)}
+.tcard .nm{font-size:12px; color:var(--fg); margin-bottom:6px; display:flex; justify-content:space-between; gap:6px}
+.tcard .nm .tag{font-size:9px; color:var(--warning); border:1px solid var(--warning); border-radius:4px; padding:0 4px}
+.prev{aspect-ratio:2/1; border:1px solid var(--border); border-radius:6px; display:flex; overflow:hidden}
+.prev .bar{width:20%; position:relative}
+.prev .bar i{position:absolute; left:20%; right:20%; height:2px; border-radius:1px}
+.prev .body{flex:1; padding:8px; position:relative}
+.prev .dot{width:6px; height:6px; border-radius:50%; position:absolute; top:8px; left:8px}
+.prev .p1,.prev .p2{position:absolute; left:8px; height:3px; border-radius:2px}
+.prev .p1{top:20px; width:60%} .prev .p2{top:28px; width:42%}
+.prev .cur{position:absolute; right:10px; bottom:8px; width:6px; height:10px}
+.curprev{display:inline-flex; align-items:center; gap:0; border:1px solid var(--border); border-radius:6px;
+  padding:8px; font:400 13px/1.2 "JetBrains Mono",monospace; background:var(--bg); color:var(--fg)}
+.curprev .c{width:1ch; height:1.2em; background:var(--cur); color:var(--cur-t)}
+.curprev .c.bar{width:2px} .curprev .c.ul{background:transparent; box-shadow:inset 0 -2px 0 var(--cur)}
+.curprev .c.hol{background:transparent; box-shadow:inset 0 0 0 1px var(--cur)}
+.klist{border:1px solid var(--border); border-radius:8px; overflow:hidden}
+.klist .kh{display:flex; padding:6px 10px; background:var(--overlay); font-size:10px; text-transform:uppercase;
+  letter-spacing:.05em; color:var(--fg-muted)}
+.klist .kr{display:flex; justify-content:space-between; padding:5px 10px; font-size:12px; color:var(--fg);
+  border-top:1px solid var(--border)}
+.klist .kr kbd{font:400 11px/1.4 "JetBrains Mono",monospace; color:var(--fg-muted);
+  background:var(--sunken); border:1px solid var(--border); border-radius:4px; padding:1px 6px}
+
+/* ---------- 通知 toast ---------- */
+.toasts{position:fixed; right:14px; top:44px; z-index:90; display:flex; flex-direction:column; gap:8px}
+.toast{min-width:240px; max-width:320px; background:var(--tooltip-bg); color:var(--fg);
+  border:1px solid var(--border-strong); border-radius:8px; padding:8px 12px; font-size:12px;
+  box-shadow:0 12px 32px #0009; animation:tin .2s ease}
+.toast .s{color:var(--fg-muted); font-size:11px}
+@keyframes tin{from{opacity:0; transform:translateY(-6px)}to{opacity:1; transform:none}}
+
+/* ---------- 设计注解层 ---------- */
+body.notes [data-note]{position:relative}
+body.notes [data-note]::after{
+  content:attr(data-note); position:absolute; z-index:55; left:4px; top:2px;
+  font:400 9px/1.35 "JetBrains Mono",monospace; color:#08131a; background:#9fd8e8e6;
+  border-radius:4px; padding:1px 4px; pointer-events:none; white-space:pre}
+.foot{position:fixed; left:0; right:0; bottom:0; z-index:60; padding:4px 10px; font-size:11px;
+  color:#ffffffb0; background:#000a; backdrop-filter:blur(8px)}
+.foot code{font-family:ui-monospace,monospace; color:#9fd8e8}
+</style>
+</head>
+<body>
+
+<div class="pagebar">
+  <b>ELYTerminal v0.1.3 忠实原型</b>
+  <span style="opacity:.7">证据：docs/draft/ely-terminal/spec.md（逐值带源码行号）</span>
+  <span class="sp"></span>
+  <button class="pb" id="btnNotes" aria-pressed="false">设计注解</button>
+  <button class="pb" id="btnWall">换壁纸看玻璃</button>
+  <button class="pb" id="btnBlur" aria-pressed="true">blur 30px</button>
+  <button class="pb" id="btnFind">查找<kbd>Ctrl+Shift+F</kbd></button>
+  <button class="pb" id="btnGeo">框线几何演示</button>
+  <button class="pb" id="btnSet">设置<kbd>Ctrl+,</kbd></button>
+</div>
+
+<div class="desk" id="desk">
+  <div class="win" id="win">
+    <header class="tbar" data-note="透明标题栏 appears_transparent + WindowDecorations::Client&#10;app.rs:120/123-124&#10;右端钮序＝先齿轮再右钮（workspace.rs:368-373）">
+      <button class="ibtn" id="btnS" title="Hide sessions">◧</button>
+      <span class="title" id="winTitle">ELYTerminal</span>
+      <span class="end">
+        <button class="ibtn" id="btnGear" title="Settings">⚙</button>
+        <button class="ibtn" id="btnP" title="Hide Git and Files">◨</button>
+        <span class="caption" data-note="─ □ ✕ 由 Ely 组件库绘制，尺寸/间距/悬停色【待核】&#10;此处按 Windows 11 惯例自绘近似（46×32）">
+          <button title="最小化">─</button><button title="最大化">□</button><button class="x" title="关闭">✕</button>
+        </span>
+      </span>
+    </header>
+    <div class="cols">
+      <aside class="col col--sessions" id="colS">
+        <div class="chead"><span>SESSIONS</span><span class="grow"></span><span id="sCount"></span></div>
+        <div class="slist" id="slist" data-note="行=ListItem，副标题=当前目录&#10;home→~；LISTED=10 / SHORT=120&#10;sessions.rs:101-121"></div>
+      </aside>
+      <!-- 用户拍板（2026-11-13）：Sessions 栏**固定不可拖**。上游 widths.rs:36-41 其实给
+           两栏都挂了 .resizable(160–960)，这里按拍板撤掉左栏把手——是有意偏离，不是漏做。
+           右栏（Git|Files 抽屉）保留拖宽 + 500ms settle 记忆（widths.rs:10/46）。 -->
+      <main class="col col--term" id="colT">
+        <div class="chead"><span id="termHead">terminal</span><span class="grow"></span><span id="zoomTag"></span></div>
+        <div class="term" id="term" data-note="JetBrains Mono 13 / lh 1.2 / pad 10×8&#10;无滚动条、无状态栏&#10;view.rs:441-446、workspace.rs:374-489"></div>
+        <div class="find" id="find">
+          <input id="findIn" placeholder="Find" spellcheck="false">
+          <span class="n" id="findN">0/0</span>
+          <button class="ibtn" id="findPrev" title="Previous">↑</button>
+          <button class="ibtn" id="findNext" title="Next (Shift+Enter)">↓</button>
+          <button class="ibtn" id="findX" title="Close">✕</button>
+        </div>
+        <div class="geo" id="geo"><div class="cap">框线/方块/powerline＝几何自绘（boxes.rs:23-73、outline.rs:59-93）</div><canvas id="geoCv" width="560" height="64"></canvas></div>
+      </main>
+      <div class="split" id="splitP"></div>
+      <aside class="col col--panel" id="colP">
+        <div class="seg" data-note="SegmentedControl，放在标题栏下&#10;「clear of Windows' caption buttons」&#10;workspace.rs:418-442">
+          <div class="box"><button id="tabGit" class="on">Git</button><button id="tabFiles">Files</button></div>
+        </div>
+        <div class="pbody" id="gitBody"></div>
+        <div class="pbody hide" id="filesBody"></div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<div class="settings" id="settings" data-note="900×640，两栏&#10;settings/window.rs:64/315-320">
+  <nav class="snav">
+    <div class="t">Settings</div>
+    <div class="item on" data-page="appearance">🎨 Appearance</div>
+    <div class="item" data-page="terminal">⌨ Terminal</div>
+  </nav>
+  <div class="spage" id="pageAppearance"></div>
+  <div class="spage hide" id="pageTerminal"></div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<div class="tip" id="tip"></div>
+
+<div class="foot">
+  键位（Windows/Linux 列）：<code>Ctrl+Shift+B</code> 左栏 · <code>Ctrl+Shift+Alt+B</code> 右栏 · <code>Ctrl+Shift+T/W</code> 新/关会话 ·
+  <code>Alt+1…8</code> 切会话 · <code>Ctrl+Shift+F</code> 查找 · <code>Ctrl+=/-/0</code> 字号 · <code>Ctrl+,</code> 设置 ·
+  <span style="opacity:.7">Ctrl+Tab 在浏览器里被系统截获，原型改用 Alt 数字（spec §10）。</span>
+</div>
+
+<script>
+"use strict";
+/* ============ 主题数据：12 款逐字取自 assets/themes/*，Ely 两款待核 ============ */
+const THEMES=[
+ {id:"ely-dark",name:"Ely Dark",ely:true},
+ {id:"ely-light",name:"Ely Light",ely:true},
+ {id:"catppuccin-mocha",name:"Catppuccin Mocha",bg:"#1e1e2e",fg:"#cdd6f4",cur:"#f5e0dc",curt:"#1e1e2e",sel:"#f5e0dc",selfg:"#1e1e2e",
+  p:["#45475a","#f38ba8","#a6e3a1","#f9e2af","#89b4fa","#f5c2e7","#94e2d5","#bac2de","#585b70","#f7aec2","#c2ecbf","#fcd682","#aeccfc","#f398da","#b1eae1","#a6adc8"]},
+ {id:"catppuccin-macchiato",name:"Catppuccin Macchiato",bg:"#24273a",fg:"#cad3f5",cur:"#f4dbd6",curt:"#24273a",sel:"#f4dbd6",selfg:"#24273a",
+  p:["#494d64","#ed8796","#a6da95","#eed49f","#8aadf4","#f5bde6","#8bd5ca","#b8c0e0","#5b6078","#f2a7b2","#bde3b0","#f4e3c1","#adc5f7","#f493da","#a5ded6","#a5adcb"]},
+ {id:"catppuccin-frappe",name:"Catppuccin Frappé",bg:"#303446",fg:"#c6d0f5",cur:"#f2d5cf",curt:"#303446",sel:"#f2d5cf",selfg:"#303446",
+  p:["#51576d","#e78284","#a6d189","#e5c890","#8caaee","#f4b8e4","#81c8be","#b5bfe2","#626880","#eda0a2","#b9dba2","#ecd7ae","#adc2f3","#f38ed8","#98d2ca","#a5adce"]},
+ {id:"catppuccin-latte",name:"Catppuccin Latte",bg:"#eff1f5",fg:"#4c4f69",cur:"#dc8a78",curt:"#eff1f5",sel:"#dc8a78",selfg:"#eff1f5",
+  p:["#bcc0cc","#d20f39","#40a02b","#df8e1d","#1e66f5","#ea76cb","#179299","#5c5f77","#acb0be","#e7103f","#46b02f","#e49931","#3878f6","#ef95d7","#19a1a8","#6c6f85"]},
+ {id:"tokyo-night",name:"Tokyo Night",bg:"#1a1b26",fg:"#c0caf5",cur:"#c0caf5",curt:"#15161e",sel:"#33467c",selfg:"#c0caf5",
+  p:["#15161e","#f7768e","#9ece6a","#e0af68","#7aa2f7","#bb9af7","#7dcfff","#a9b1d6","#414868","#f7768e","#9ece6a","#e0af68","#7aa2f7","#bb9af7","#7dcfff","#c0caf5"]},
+ {id:"dracula",name:"Dracula",bg:"#282a36",fg:"#f8f8f2",cur:"#f8f8f2",curt:"#282a36",sel:"#44475a",selfg:"#ffffff",
+  p:["#21222c","#ff5555","#50fa7b","#f1fa8c","#bd93f9","#ff79c6","#8be9fd","#f8f8f2","#6272a4","#ff6e6e","#69ff94","#ffffa5","#d6acff","#ff92df","#a4ffff","#ffffff"]},
+ {id:"nord",name:"Nord",bg:"#2e3440",fg:"#d8dee9",cur:"#eceff4",curt:"#282828",sel:"#eceff4",selfg:"#4c566a",
+  p:["#3b4252","#bf616a","#a3be8c","#ebcb8b","#81a1c1","#b48ead","#88c0d0","#e5e9f0","#596377","#bf616a","#a3be8c","#ebcb8b","#81a1c1","#b48ead","#8fbcbb","#eceff4"]},
+ {id:"gruvbox-dark",name:"Gruvbox Dark",bg:"#282828",fg:"#ebdbb2",cur:"#ebdbb2",curt:"#282828",sel:"#665c54",selfg:"#ebdbb2",
+  p:["#282828","#cc241d","#98971a","#d79921","#458588","#b16286","#689d6a","#a89984","#928374","#fb4934","#b8bb26","#fabd2f","#83a598","#d3869b","#8ec07c","#ebdbb2"]},
+ {id:"rose-pine",name:"Rosé Pine",bg:"#191724",fg:"#e0def4",cur:"#e0def4",curt:"#191724",sel:"#403d52",selfg:"#e0def4",
+  p:["#26233a","#eb6f92","#31748f","#f6c177","#9ccfd8","#c4a7e7","#ebbcba","#e0def4","#6e6a86","#eb6f92","#31748f","#f6c177","#9ccfd8","#c4a7e7","#ebbcba","#e0def4"]},
+ {id:"solarized-light",name:"Solarized Light",bg:"#fdf6e3",fg:"#657b83",cur:"#657b83",curt:"#eee8d5",sel:"#eee8d5",selfg:"#586e75",
+  p:["#073642","#dc322f","#859900","#b58900","#268bd2","#d33682","#2aa198","#bbb5a2","#002b36","#cb4b16","#586e75","#657b83","#839496","#6c71c4","#93a1a1","#fdf6e3"]},
+ {id:"one-light",name:"One Light",bg:"#f9f9f9",fg:"#2a2c33",cur:"#bbbbbb",curt:"#ffffff",sel:"#d0dffc",selfg:"#2a2c33",
+  p:["#000000","#de3e35","#3f953a","#d2b67c","#2f5af3","#950095","#3f953a","#bbbbbb","#000000","#de3e35","#3f953a","#d2b67c","#2f5af3","#a00095","#3f953a","#ffffff"]},
+ {id:"kanagawa-wave",name:"Kanagawa Wave",bg:"#1f1f28",fg:"#dcd7ba",cur:"#dcd7ba",curt:"#1f1f28",sel:"#dcd7ba",selfg:"#1f1f28",
+  p:["#090618","#c34043","#76946a","#c0a36e","#7e9cd8","#957fb8","#6a9589","#c8c093","#727169","#e82424","#98bb6c","#e6c384","#7fb4ca","#938aa9","#7aa89f","#dcd7ba"]}
+];
+
+/* ============ chrome 派生：tint(share)=bg.mix(fg,share)，chrome.rs:21-55 ============ */
+const hx=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const toHex=c=>"#"+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,"0")).join("");
+const mixc=(a,b,t)=>{const A=hx(a),B=hx(b);return toHex(A.map((v,i)=>v*(1-t)+B[i]*t));};
+const alpha=(h,a)=>{const[r,g,b]=hx(h);return`rgba(${r},${g},${b},${a})`;};
+const state={theme:"catppuccin-mocha",opacity:.88,blur:true,blink:true,cursor:"Block",ligatures:true,
+  size:13,lh:1.2,px:10,py:8,scrollback:10000,copyOnSelect:false,separateDark:false,
+  sessions:[],active:0,panel:"git",zoom:0,focus:true};
+
+function applyTheme(){
+  const t=THEMES.find(x=>x.id===state.theme);
+  const bg=t.bg,fg=t.fg,tint=s=>mixc(bg,fg,s),wash=c=>mixc(bg,c,.18);
+  const r=document.documentElement.style;
+  r.setProperty("--bg",bg); r.setProperty("--fg",fg);
+  r.setProperty("--cur",t.cur); r.setProperty("--cur-t",t.curt);
+  r.setProperty("--sunken",tint(.03)); r.setProperty("--overlay",tint(.07));
+  r.setProperty("--hover",tint(.10)); r.setProperty("--active",tint(.15));
+  r.setProperty("--border",tint(.14)); r.setProperty("--border-strong",tint(.26));
+  r.setProperty("--fg-muted",tint(.80)); r.setProperty("--fg-subtle",tint(.62));
+  r.setProperty("--fg-disabled",tint(.36));
+  r.setProperty("--accent",fg); r.setProperty("--accent-hover",tint(.85)); r.setProperty("--on-accent",bg);
+  r.setProperty("--focus",t.p[4]); r.setProperty("--link",t.p[12]);
+  r.setProperty("--selection",alpha(t.sel,.4));
+  r.setProperty("--success",t.p[2]); r.setProperty("--warning",t.p[3]);
+  r.setProperty("--danger",t.p[1]); r.setProperty("--info",t.p[4]);
+  r.setProperty("--success-s",wash(t.p[2])); r.setProperty("--warning-s",wash(t.p[3]));
+  r.setProperty("--danger-s",wash(t.p[1])); r.setProperty("--info-s",wash(t.p[4]));
+  r.setProperty("--tooltip-bg",tint(.20));
+  r.setProperty("--glass",alpha(bg,state.opacity));
+  r.setProperty("--warn-a55",alpha(t.p[3],.55)); r.setProperty("--warn-a25",alpha(t.p[3],.25));
+  r.setProperty("--tsize",state.size+"px"); r.setProperty("--tlh",state.lh);
+  r.setProperty("--padx",state.px+"px"); r.setProperty("--pady",state.py+"px");
+  document.getElementById("win").classList.toggle("noblur",!state.blur);
+  renderSessions(); renderTerm(); renderGit(); renderFiles(); renderSettingsTheme(); drawGeo();
+}
+
+/* ============ Sessions：orb 状态机（orb.rs 全节） ============ */
+const FILL=[1,2,5,8,7,6,3,0,4], ERR=[0,4,8,2,6], DONE=[3,7,5,2];
+const DIM=.35,DIP=.25,FAINT=.12,RIPPLE=1.2,LAG=.3;
+function orbLevels(look,steps,progress){
+  const L=new Array(9).fill(FAINT);
+  if(look==="working"){
+    const t=steps*.08, filled=progress==null?9:Math.round(progress*9/100);
+    for(let k=0;k<filled;k++){
+      const i=FILL[k], r=Math.floor(i/3)-1, c=i%3-1, d=Math.hypot(r,c);
+      const ph=t-LAG*d, cr=DIM+(1-DIM)*(0.5+0.5*Math.cos(2*Math.PI*ph/RIPPLE));
+      L[i]=Math.max(L[i],cr);
+    }
+  }else if(look==="waiting"){
+    const dip=(steps%20===0||steps%20===1||steps%20===4||steps%20===5)?DIP:1.0;
+    for(let i=0;i<9;i++)L[i]=dip;
+  }else if(look==="error"){ERR.forEach(i=>L[i]=1.0);}
+  else if(look==="done"){DONE.forEach(i=>L[i]=1.0);}
+  else if(look==="idle"){FILL.slice(0,8).forEach(i=>L[i]=.6);}
+  return L;
+}
+function orbColor(look){
+  const t=THEMES.find(x=>x.id===state.theme);
+  return {working:t.p[4],waiting:t.p[3],error:t.p[1],done:t.p[2],idle:mixc(t.bg,t.fg,.80)}[look];
+}
+function seedSessions(){
+  state.sessions=[
+    {title:"elyterminal",dir:"~/projects/elyterminal",look:"working",progress:60,recs:["State: cargo build · compiling · 42/118 crates"]},
+    {title:"deploy",dir:"~/ops",look:"waiting",recs:["State: sudo · permission · waiting for password"]},
+    {title:"tests",dir:"~/projects/elyterminal",look:"error",recs:["State: pytest · 3 failed","Last command exited with 1"]},
+    {title:"notes",dir:"~/docs",look:"done",recs:["State: git · push · done","Command finished"]},
+    {title:"music",dir:"~",look:"idle",hidden:true,bell:true,recs:[]}
+  ];
+  state.active=0;
+}
+let orbStep=0;
+function renderSessions(){
+  const el=document.getElementById("slist"); el.textContent="";
+  const LISTED=10, shown=state.sessions.slice(0,LISTED);
+  shown.forEach((s,idx)=>{
+    const row=document.createElement("div");
+    row.className="srow"+(idx===state.active?" on":"")+(s.bell||s.look==="waiting"?" strong":"");
+    const orb=document.createElement("span"); orb.className="orb";
+    orb.style.setProperty("--orb-c",orbColor(s.look));
+    for(let i=0;i<9;i++)orb.appendChild(document.createElement("i"));
+    orb.dataset.idx=idx;
+    row.appendChild(orb);
+    if(s.bell){const b=document.createElement("span"); b.className="bell"; b.textContent="🔔"; row.appendChild(b);}
+    const txt=document.createElement("span"); txt.className="txt";
+    const t=document.createElement("div"); t.className="t"; t.textContent=s.title.slice(0,120)||"ELYTerminal";
+    const d=document.createElement("div"); d.className="d"; d.textContent=s.dir;
+    txt.append(t,d); row.appendChild(txt);
+    const c=document.createElement("button"); c.className="close"; c.textContent="✕"; c.title="Close session";
+    c.addEventListener("click",e=>{e.stopPropagation(); state.sessions.splice(idx,1);
+      if(state.active>=state.sessions.length)state.active=Math.max(0,state.sessions.length-1);
+      renderSessions(); renderTerm();});
+    row.appendChild(c);
+    row.addEventListener("click",()=>{state.active=idx; renderSessions(); renderTerm();});
+    row.addEventListener("mouseenter",ev=>showTip(ev,s));
+    row.addEventListener("mouseleave",hideTip);
+    el.appendChild(row);
+  });
+  if(state.sessions.length>LISTED){
+    const m=document.createElement("div"); m.className="more";
+    m.textContent=(state.sessions.length-LISTED)+" more"; el.appendChild(m);
+  }
+  document.getElementById("sCount").textContent=state.sessions.length+" 会话";
+  paintOrbs();
+}
+function paintOrbs(){
+  document.querySelectorAll(".orb").forEach(o=>{
+    const s=state.sessions[+o.dataset.idx]; if(!s)return;
+    const L=orbLevels(s.look,orbStep,s.progress);
+    [...o.children].forEach((dot,i)=>dot.style.opacity=L[i]);
+  });
+}
+setInterval(()=>{orbStep++; paintOrbs();},80);
+function showTip(ev,s){
+  const tip=document.getElementById("tip");
+  tip.textContent="";
+  const h=document.createElement("div"); h.className="h"; h.textContent="State: "+s.look+(s.progress!=null?" · "+s.progress+"%":"");
+  tip.appendChild(h);
+  (s.recs.length?s.recs:["（无上报记录）"]).forEach(r=>{
+    const d=document.createElement("div"); d.textContent=r; tip.appendChild(d);
+  });
+  tip.classList.add("show");
+  const r=ev.currentTarget.getBoundingClientRect();
+  tip.style.left=Math.min(innerWidth-320,r.right+8)+"px";
+  tip.style.top=Math.max(44,r.top-8)+"px";
+}
+function hideTip(){document.getElementById("tip").classList.remove("show");}
+
+/* ============ Terminal 演示内容（含 SGR 全族 + 256 色 + 宽字） ============ */
+function cubeColor(i){const n=i<0?0:(i>5?5:i);return n===0?0:55+40*n;}
+function renderTerm(){
+  const t=THEMES.find(x=>x.id===state.theme), el=document.getElementById("term");
+  el.textContent=""; el.classList.toggle("nofocus",!state.focus);
+  const L=(html,cls)=>{const d=document.createElement("div"); d.className="ln"+(cls?" "+cls:"");
+    if(typeof html==="string")d.innerHTML=html; else d.append(...html); el.appendChild(d); return d;};
+  const S=(txt,style)=>{const s=document.createElement("span"); s.textContent=txt;
+    if(style)Object.assign(s.style,style); return s;};
+  const P=(path)=>{const s=document.createElement("span"); s.className="lnk"; s.textContent=path; return s;};
+  L([S("~",{}),S(" ❯ ",{color:t.p[4]}),S("git log --oneline -3",{color:t.fg})]);
+  L([S("a2cb531",{color:t.p[5]}),S(" (HEAD -> main) ",{opacity:.66}),S("wire OSC 7501 status into session marks")]);
+  L([S("9f21c04",{color:t.p[5]}),S(" ",{}),S("draw box glyphs as geometry, not font sprites",{opacity:.66})]);
+  L([S("41d7e9b",{color:t.p[5]}),S(" ",{}),S("blink the block cursor at 600 ms",{opacity:.66})]);
+  L([]);
+  L([S("~",{}),S(" ❯ ",{color:t.p[4]}),S("cat "),S("boxes",{color:t.p[3]}),S("  "),S("# 框线＝几何自绘，不靠字体")]);
+  L([S("┌─┬─┐  ╔═╦═╗  ╭─╮  ┏━┳━┓  ▛▀▜  ░▒▓█",{color:t.p[6]})]);
+  L([S("│ │ │  ║ ║ ║  │ │  ┃ ┃ ┃  ▙▄▟  ")]);
+  L([S("├─┼─┤  ╠═╬═╣  ┝━┿━┥  ┣━╋━┫",{color:t.p[6]})]);
+  L([S("└─┴─┘  ╚═╩═╝  ╰─╯  ┗━┻━┛",{color:t.p[6]})]);
+  L([]);
+  L([S("SGR 全族："),S("dim",{opacity:.66}),S(" "),S("italic",{fontStyle:"italic"}),S(" "),
+     S("under",{textDecoration:"underline"}),S(" "),S("double",{textDecoration:"underline double"}),S(" "),
+     S("curly",{textDecoration:"underline wavy"}),S(" "),S("dotted",{textDecoration:"underline dotted"}),S(" "),
+     S("dashed",{textDecoration:"underline dashed"}),S(" "),S("strike",{textDecoration:"line-through"}),S(" "),
+     (()=>{const s=S(" inverse "); s.style.background=t.fg; s.style.color=t.bg; return s;})()]);
+  L([S("宽字与组合符："),S("终端 中文 é́ combining " ),S("← 两格宽 + 叠在 U+00A0",{opacity:.66})]);
+  L([S("链接："),P("https://example.com/ely"),S("  （OSC 8 优先，回落整行扫描）",{opacity:.66})]);
+  L([]);
+  // 256 色：6×6×6 cube 两行 + 灰阶一行（ink.rs:65-89 公式）
+  const cube=document.createElement("div"); cube.className="ln";
+  for(let r=0;r<6;r++)for(let c=0;c<6;c++){
+    const s=document.createElement("span"); s.className="swatch";
+    s.style.background=`rgb(${cubeColor(r)},${cubeColor(c)},${cubeColor(3)})`; cube.appendChild(s);
+  }
+  el.appendChild(cube);
+  const gray=document.createElement("div"); gray.className="ln";
+  for(let i=232;i<256;i++){
+    const v=8+10*(i-232), s=document.createElement("span"); s.className="swatch";
+    s.style.background=`rgb(${v},${v},${v})`; gray.appendChild(s);
+  }
+  el.appendChild(gray);
+  L([]);
+  const last=L([S("~/projects/elyterminal",{}),S(" ❯ ",{color:t.p[4]})]);
+  const cur=document.createElement("span"); cur.className="cur"+(state.focus?"":" hollow");
+  cur.textContent=" "; last.appendChild(cur);
+  // 预置一段选区，展示 selection = sel.alpha(.4)
+  const rows=el.children;
+  if(rows[5]&&rows[5].lastChild)rows[5].lastChild.classList.add("sel");
+  document.getElementById("termHead").textContent=state.sessions[state.active]?.title||"ELYTerminal";
+  document.getElementById("winTitle").textContent=state.sessions[state.active]?.title||"ELYTerminal";
+  document.getElementById("zoomTag").textContent=state.zoom?("字号 "+(state.size+state.zoom)+"pt"):"";
+}
+
+/* ============ 查找：当前匹配 warning α.55，其余 α.25（find.rs:38-52） ============ */
+let findCur=0;
+function runFind(){
+  const q=document.getElementById("findIn").value;
+  document.querySelectorAll(".term .mk").forEach(m=>{
+    const p=m.parentNode, txt=document.createTextNode(m.textContent);
+    p.replaceChild(txt,m); p.normalize();
+  });
+  if(!q){document.getElementById("findN").textContent="0/0"; return;}
+  const nodes=[]; const w2=document.createTreeWalker(document.getElementById("term"),NodeFilter.SHOW_TEXT);
+  let n;
+  while((n=w2.nextNode()))if(n.data.includes(q))nodes.push(n);
+  let total=0;
+  nodes.forEach(node=>{
+    const parts=node.data.split(q); const frag=document.createDocumentFragment();
+    parts.forEach((p,i)=>{
+      if(i>0){const m=document.createElement("span"); m.className="mk"; m.dataset.k=total++; m.textContent=q; frag.appendChild(m);}
+      frag.appendChild(document.createTextNode(p));
+    });
+    node.parentNode.replaceChild(frag,node);
+  });
+  const mks=[...document.querySelectorAll(".term .mk")];
+  if(findCur>=mks.length)findCur=0;
+  mks.forEach((m,i)=>m.classList.toggle("cur",i===findCur));
+  document.getElementById("findN").textContent=(mks.length?(findCur+1):0)+"/"+mks.length;
+}
+document.getElementById("findIn").addEventListener("input",()=>{findCur=0; runFind();});
+document.getElementById("findNext").addEventListener("click",()=>{findCur++; runFind();});
+document.getElementById("findPrev").addEventListener("click",()=>{findCur=Math.max(0,findCur-1); runFind();});
+document.getElementById("findX").addEventListener("click",toggleFind);
+function toggleFind(){
+  const f=document.getElementById("find");
+  f.classList.toggle("show");
+  if(f.classList.contains("show"))document.getElementById("findIn").focus();
+  else{document.getElementById("findIn").value=""; runFind();}
+}
+
+/* ============ Git / Files 面板 ============ */
+function renderGit(){
+  const t=THEMES.find(x=>x.id===state.theme), el=document.getElementById("gitBody");
+  el.textContent="";
+  const head=document.createElement("div"); head.className="ghead";
+  head.innerHTML='<span class="ic">⑂</span><span>main</span>';
+  el.appendChild(head);
+  const sec=(name,rows)=>{
+    const h=document.createElement("div"); h.className="gsec"; h.textContent=name; el.appendChild(h);
+    rows.forEach(r=>{
+      const g=document.createElement("div"); g.className="grow";
+      const st=document.createElement("span"); st.className="st "+r.st.replace("?","q"); st.textContent=r.st==="?"?"U":r.st;
+      const p=document.createElement("span"); p.className="p"; p.textContent=r.path;
+      const ic=document.createElement("span"); ic.className="ic"; ic.textContent=r.staged?"＋":"−";
+      g.append(st,p,ic); el.appendChild(g);
+    });
+  };
+  sec("Staged changes",[{st:"M",path:"src/term/boxes.rs",staged:true},{st:"A",path:"src/term/boxes/outline.rs",staged:true}]);
+  sec("Changes",[{st:"M",path:"src/term/view.rs"},{st:"M",path:"src/themes/chrome.rs"},{st:"D",path:"docs/old-blur.md"}]);
+  sec("Untracked",[{st:"?",path:"tmp/probe.log"},{st:"?",path:"assets/themes/kanagawa-wave.bak"}]);
+  const ci=document.createElement("div"); ci.className="cinput";
+  ci.innerHTML='<input placeholder="Subject"><textarea placeholder="Description"></textarea>'+
+    '<div class="bar"><button class="btn ghost">Amend</button>&nbsp;<button class="btn">Commit 2 staged</button></div>';
+  el.appendChild(ci);
+  const h2=document.createElement("div"); h2.className="gsec"; h2.textContent="Commits"; el.appendChild(h2);
+  [["a2cb531","wire OSC 7501 status into session marks","EpsilonDesk · 2 hours ago"],
+   ["9f21c04","draw box glyphs as geometry, not font sprites","EpsilonDesk · 6 hours ago"],
+   ["41d7e9b","blink the block cursor at 600 ms","EpsilonDesk · yesterday"],
+   ["77c0d12","derive the chrome palette from the terminal ink","EpsilonDesk · 2 days ago"]
+  ].forEach(c=>{
+    const d=document.createElement("div"); d.className="commit";
+    const s=document.createElement("div"); s.className="s"; s.textContent=c[1];
+    const m=document.createElement("div"); m.className="m"; m.textContent=c[0]+"  "+c[2];
+    d.append(s,m); el.appendChild(d);
+  });
+}
+function renderFiles(){
+  const el=document.getElementById("filesBody"); el.textContent="";
+  const tree=document.createElement("div"); tree.className="tree";
+  const node=(lvl,ic,nm,note,tone)=>{
+    const d=document.createElement("div"); d.className="tnode l"+lvl;
+    const i=document.createElement("span"); i.className="ic"; i.textContent=ic;
+    const n=document.createElement("span"); n.className="nm"; n.textContent=nm;
+    d.append(i,n);
+    if(note){const b=document.createElement("span"); b.className="note"; b.style.color="var(--"+tone+")"; b.textContent=note; d.appendChild(b);}
+    tree.appendChild(d);
+  };
+  node(0,"📁","projects");
+  node(1,"📁","src","•","warning");
+  node(2,"📄","boxes.rs","M","warning");
+  node(2,"📄","view.rs","M","warning");
+  node(2,"📄","outline.rs","A","success");
+  node(1,"📁","assets");
+  node(2,"📁","themes");
+  node(1,"📄","README.md");
+  node(1,"📄","probe.log","U","success");
+  node(1,"📄","serve.lock","!","danger");
+  el.appendChild(tree);
+}
+document.getElementById("tabGit").addEventListener("click",()=>setPanel("git"));
+document.getElementById("tabFiles").addEventListener("click",()=>setPanel("files"));
+function setPanel(p){
+  state.panel=p;
+  document.getElementById("tabGit").classList.toggle("on",p==="git");
+  document.getElementById("tabFiles").classList.toggle("on",p==="files");
+  document.getElementById("gitBody").classList.toggle("hide",p!=="git");
+  document.getElementById("filesBody").classList.toggle("hide",p!=="files");
+}
+
+/* ============ 栏开关 / 抽屉拖宽（160–960，取整 + 500ms settle 记忆） ============ */
+function toggleCol(which){
+  const col=which==="s"?document.getElementById("colS"):document.getElementById("colP");
+  // Sessions 栏按拍板没有把手（widths.rs 的左栏 resizable 我方有意撤掉），故 split 可为 null。
+  const split=which==="s"?document.getElementById("splitS"):document.getElementById("splitP");
+  col.classList.toggle("off");
+  if(split)split.style.display=col.classList.contains("off")?"none":"block";
+  const btn=document.getElementById(which==="s"?"btnS":"btnP");
+  btn.title=(col.classList.contains("off")?"Show ":"Hide ")+(which==="s"?"sessions":"Git and Files");
+}
+document.getElementById("btnS").addEventListener("click",()=>toggleCol("s"));
+document.getElementById("btnP").addEventListener("click",()=>toggleCol("p"));
+
+/* 抽屉宽度的记忆口径照上游：拖动即时生效（`.round()` 取整），停手 500ms 才落盘
+   （widths.rs:10 SETTLE=500ms、:46 round、settings panel_width 持久化）。 */
+const PANEL_KEY="ely.proto.panelWidth";
+function clampCol(w){return Math.max(160,Math.min(960,Math.round(w)));}
+function dragSplit(id,varName,storeKey){
+  const sp=document.getElementById(id);
+  if(!sp)return;
+  sp.addEventListener("pointerdown",e=>{
+    e.preventDefault(); sp.setPointerCapture(e.pointerId);
+    let settle=null;
+    const move=ev=>{
+      const win=document.getElementById("win").getBoundingClientRect();
+      let w;
+      if(varName==="--col-s")w=Math.round(ev.clientX-win.left);
+      else w=Math.round(win.right-ev.clientX);
+      w=clampCol(w);
+      document.documentElement.style.setProperty(varName,w+"px");
+      if(storeKey){clearTimeout(settle);settle=setTimeout(()=>localStorage.setItem(storeKey,String(w)),500);}
+    };
+    const up=()=>{sp.removeEventListener("pointermove",move); sp.removeEventListener("pointerup",up);};
+    sp.addEventListener("pointermove",move); sp.addEventListener("pointerup",up);
+  });
+}
+const savedPanel=Number(localStorage.getItem(PANEL_KEY));
+if(savedPanel)document.documentElement.style.setProperty("--col-p",clampCol(savedPanel)+"px");
+dragSplit("splitP","--col-p",PANEL_KEY);
+
+/* ============ 设置窗 ============ */
+function openSettings(on){
+  document.getElementById("settings").classList.toggle("show",on);
+  state.focus=!on; renderTerm();
+}
+document.getElementById("btnGear").addEventListener("click",()=>openSettings(!document.getElementById("settings").classList.contains("show")));
+document.querySelectorAll(".snav .item").forEach(it=>it.addEventListener("click",()=>{
+  document.querySelectorAll(".snav .item").forEach(x=>x.classList.remove("on"));
+  it.classList.add("on");
+  document.getElementById("pageAppearance").classList.toggle("hide",it.dataset.page!=="appearance");
+  document.getElementById("pageTerminal").classList.toggle("hide",it.dataset.page!=="terminal");
+}));
+function buildSettings(){
+  const ap=document.getElementById("pageAppearance");
+  ap.textContent="";
+  const sec=(name)=>{const s=document.createElement("div"); s.className="sec";
+    const h=document.createElement("h4"); h.textContent=name; s.appendChild(h); ap.appendChild(s); return s;};
+  const row=(s,lab,ctl)=>{const r=document.createElement("div"); r.className="row";
+    const l=document.createElement("span"); l.className="lab"; l.textContent=lab;
+    const c=document.createElement("span"); c.className="ctl"; c.append(...ctl); r.append(l,c); s.appendChild(r); return r;};
+  const sw=(get,set)=>{const d=document.createElement("span"); d.className="sw"+(get()?" on":"");
+    d.addEventListener("click",()=>{set(!get()); d.classList.toggle("on",get()); applyTheme();}); return d;};
+  const num=(get,set,step,min,max,dec)=>{const i=document.createElement("input"); i.type="number"; i.className="num";
+    i.step=step; i.min=min; i.max=max; i.value=get().toFixed(dec);
+    i.addEventListener("change",()=>{let v=parseFloat(i.value); if(isNaN(v))v=get();
+      v=Math.max(min,Math.min(max,v)); set(v); i.value=v.toFixed(dec); applyTheme();}); return i;};
+  let s=sec("Theme");
+  const grid=document.createElement("div"); grid.className="tgrid"; grid.id="tgrid"; s.appendChild(grid);
+  row(s,"Separate dark theme",[sw(()=>state.separateDark,v=>state.separateDark=v)]);
+  s=sec("Font");
+  row(s,"Family",[Object.assign(document.createElement("span"),{textContent:"JetBrains Mono（内置 4 个 ttf，拒绝静默回落 view.rs:337-346）",style:"font-size:12px;color:var(--fg-subtle)"})]);
+  row(s,"Size",[num(()=>state.size,v=>state.size=v,1.0,6,72,1)]);
+  row(s,"Line height",[num(()=>state.lh,v=>state.lh=v,0.05,1.0,2.0,2)]);
+  row(s,"Ligatures",[sw(()=>state.ligatures,v=>state.ligatures=v)]);
+  s=sec("Cursor");
+  const curs=document.createElement("div"); curs.className="row";
+  ["Block","Bar","Underline","Hollow"].forEach(k=>{
+    const b=document.createElement("button"); b.className="btn ghost"; b.textContent=k;
+    b.style.opacity=state.cursor===k?"1":".55";
+    b.addEventListener("click",()=>{state.cursor=k; buildSettings(); applyTheme();});
+    curs.appendChild(b);
+  });
+  s.appendChild(curs);
+  row(s,"Blink",[sw(()=>state.blink,v=>{state.blink=v;
+    document.querySelector(".term .cur")&&document.querySelector(".term .cur").style.setProperty("animation",v?"":"none");})]);
+  const cp=document.createElement("div"); cp.className="row";
+  const lab=document.createElement("span"); lab.className="lab"; lab.textContent="Preview";
+  const box=document.createElement("span"); box.className="curprev";
+  box.innerHTML='<span style="color:var(--success)">$</span>&nbsp;ls&nbsp;';
+  const c=document.createElement("span");
+  c.className="c"+(state.cursor==="Bar"?" bar":state.cursor==="Underline"?" ul":state.cursor==="Hollow"?" hol":"");
+  c.textContent=" "; box.appendChild(c); cp.append(lab,box); s.appendChild(cp);
+  s=sec("Window");
+  const sl=document.createElement("input"); sl.type="range"; sl.min=30; sl.max=100; sl.step=1;
+  sl.value=Math.round(state.opacity*100);
+  const pct=document.createElement("span"); pct.textContent=sl.value+"%"; pct.style.width="42px"; pct.style.fontSize="12px";
+  sl.addEventListener("input",()=>{state.opacity=sl.value/100; pct.textContent=sl.value+"%"; applyTheme();});
+  row(s,"Background opacity",[sl,pct]);
+  row(s,"Background blur",[sw(()=>state.blur,v=>state.blur=v)]);
+  row(s,"Horizontal padding",[num(()=>state.px,v=>state.px=v,1,0,64,0)]);
+  row(s,"Vertical padding",[num(()=>state.py,v=>state.py=v,1,0,64,0)]);
+
+  const tp=document.getElementById("pageTerminal"); tp.textContent="";
+  const tsec=(name)=>{const d=document.createElement("div"); d.className="sec";
+    const h=document.createElement("h4"); h.textContent=name; d.appendChild(h); tp.appendChild(d); return d;};
+  let ts=tsec("Shell");
+  const sh=document.createElement("div"); sh.className="row";
+  sh.innerHTML='<span class="lab">Shell</span><span class="ctl"><input class="num" style="width:260px" value="/bin/bash"></span>';
+  ts.appendChild(sh);
+  const st2=document.createElement("div"); st2.className="row";
+  st2.innerHTML='<span class="lab">Start in</span><span class="ctl"><button class="btn ghost">home</button><button class="btn">Session’s folder</button></span>';
+  ts.appendChild(st2);
+  ts=tsec("History");
+  const sb=document.createElement("div"); sb.className="row";
+  sb.innerHTML='<span class="lab">Scrollback</span><span class="ctl"><input class="num" type="number" step="1000" min="0" max="100000" value="'+state.scrollback+'"></span>';
+  ts.appendChild(sb);
+  ts=tsec("Selection");
+  const cs=document.createElement("div"); cs.className="row";
+  const csw=document.createElement("span"); csw.className="sw"+(state.copyOnSelect?" on":"");
+  csw.addEventListener("click",()=>{state.copyOnSelect=!state.copyOnSelect; csw.classList.toggle("on",state.copyOnSelect);});
+  cs.innerHTML='<span class="lab">Copy on select</span><span class="ctl"></span>';
+  cs.querySelector(".ctl").appendChild(csw); ts.appendChild(cs);
+  ts=tsec("Keyboard shortcuts");
+  const kl=document.createElement("div"); kl.className="klist";
+  const grp=(name,rows)=>{
+    const h=document.createElement("div"); h.className="kh"; h.textContent=name; kl.appendChild(h);
+    rows.forEach(r=>{const d=document.createElement("div"); d.className="kr";
+      d.innerHTML="<span>"+r[0]+"</span><kbd>"+r[1]+"</kbd>"; kl.appendChild(d);});
+  };
+  grp("Sessions",[["Toggle sessions column","Ctrl+Shift+B"],["Toggle Git and Files","Ctrl+Shift+Alt+B"],
+    ["New session","Ctrl+Shift+T"],["Close session","Ctrl+Shift+W"],["Session 1–8 / last","Alt+1…8 / Alt+9"],
+    ["Next / previous","Ctrl+Tab / Ctrl+Shift+Tab"]]);
+  grp("Edit",[["Copy / Paste","Ctrl+Shift+C / Ctrl+Shift+V"],["Paste (Windows 追加)","Ctrl+V"],
+    ["Select all","Ctrl+Shift+A"],["Find","Ctrl+Shift+F"],["Newer match","Shift+Enter"]]);
+  grp("View",[["Previous / next prompt","Ctrl+Shift+Up / Ctrl+Shift+Down"]]);
+  grp("App",[["Bigger / smaller / reset","Ctrl+= / Ctrl+- / Ctrl+0"],["Settings","Ctrl+,"],["Quit","Ctrl+Shift+Q"]]);
+  ts.appendChild(kl);
+}
+function renderSettingsTheme(){
+  const grid=document.getElementById("tgrid"); if(!grid)return;
+  grid.textContent="";
+  THEMES.forEach(t=>{
+    const card=document.createElement("div");
+    card.className="tcard"+(t.id===state.theme?" on":"");
+    const nm=document.createElement("div"); nm.className="nm";
+    nm.innerHTML="<span>"+t.name+"</span>"+(t.ely?'<span class="tag">待核</span>':"");
+    card.appendChild(nm);
+    if(t.ely){
+      const note=document.createElement("div");
+      note.style.cssText="font-size:10px;color:var(--warning);line-height:1.5";
+      note.textContent="Ely 组件库未随附，16+6 色取不到（themes/mod.rs:107-108）";
+      card.appendChild(note);
+    }else{
+      const pv=document.createElement("div"); pv.className="prev";
+      const bar=document.createElement("div"); bar.className="bar";
+      bar.style.background=mixc(t.bg,t.fg,.06);
+      [.6,.3,.3].forEach((a,i)=>{const l=document.createElement("i");
+        l.style.background="rgba("+hx(t.fg).join(",")+","+a+")"; l.style.top=(8+i*7)+"px"; bar.appendChild(l);});
+      const body=document.createElement("div"); body.className="body"; body.style.background=t.bg;
+      const dot=document.createElement("span"); dot.className="dot"; dot.style.background=t.p[2];
+      const p1=document.createElement("span"); p1.className="p1"; p1.style.background=alphaHex(t.p[4],.75);
+      const p2=document.createElement("span"); p2.className="p2"; p2.style.background=alphaHex(t.p[5],.55);
+      const cu=document.createElement("span"); cu.className="cur"; cu.style.background=t.cur;
+      body.append(dot,p1,p2,cu); pv.append(bar,body); card.appendChild(pv);
+      card.addEventListener("click",()=>{state.theme=t.id; applyTheme(); buildSettings();});
+    }
+    grid.appendChild(card);
+  });
+}
+function alphaHex(h,a){const[r,g,b]=hx(h);return`rgba(${r},${g},${b},${a})`;}
+
+/* ============ 框线几何自绘演示：boxes.rs / outline.rs 规则翻译 ============ */
+function drawGeo(){
+  const cv=document.getElementById("geoCv"); if(!cv)return;
+  const t=THEMES.find(x=>x.id===state.theme);
+  const ctx=cv.getContext("2d"); const dpr=window.devicePixelRatio||1;
+  const W=560,H=64; cv.width=W*dpr; cv.height=H*dpr; cv.style.width=W+"px"; cv.style.height=H+"px";
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  const size=state.size, cellW=Math.round(size*.6*10)/10||8, cellH=Math.round(size*state.lh);
+  const tt=Math.max(1,Math.round(size/14));
+  const heavy=2*tt;
+  ctx.fillStyle=t.fg;
+  // 臂表子集：[up,right,down,left]，0 无 1 光 2 重 3 双
+  const LINES={"┌":[0,1,1,0],"─":[0,1,0,1],"┐":[0,0,1,1],"├":[0,1,1,1],"┤":[0,0,1,1],
+    "└":[1,1,0,0],"┘":[1,0,0,1],"┬":[0,1,1,1],"┴":[1,1,0,1],"┼":[1,1,1,1],
+    "╔":[0,3,3,0],"═":[0,3,0,3],"╗":[0,0,3,3],"╠":[0,3,3,3],"╣":[0,0,3,3],
+    "╚":[3,3,0,0],"╝":[3,0,0,3],"╦":[0,3,3,3],"╩":[3,3,0,3],"╬":[3,3,3,3]};
+  const chars="┌─┬─┐╔═╦═╗├─┼─┤╠═╬═╣└─┴─┘╚═╩═╝";
+  const arm=(x,y,w,h,th,color)=>{ctx.fillStyle=color; ctx.fillRect(x,y,w,h);};
+  let x=4;
+  for(const ch of chars){
+    const a=LINES[ch]; if(!a){x+=cellW; continue;}
+    const cx=x+cellW/2, cy=cellH/2;
+    const draw=(dir,kind)=>{
+      if(!kind)return;
+      const th=kind===2?heavy:tt;
+      const col=t.fg;
+      if(kind===3){ // double：光线两侧各偏 t
+        if(dir===0){arm(cx-th-th,4,th,cy-4+th/2,col); arm(cx+th,4,th,cy-4+th/2,col);}
+        if(dir===1){arm(cx,cy-th-th,cellW/2,th,col); arm(cx,cy+th,cellW/2,th,col);}
+        if(dir===2){arm(cx-th-th,cy-th/2,th,cellH/2-th/2+th,col); arm(cx+th,cy-th/2,th,cellH/2-th/2+th,col);}
+        if(dir===3){arm(x,cy-th-th,cellW/2+th,th,col); arm(x,cy+th,cellW/2+th,th,col);}
+        return;
+      }
+      if(dir===0)arm(cx-th/2,4,th,cy-4+th/2,col);
+      if(dir===1)arm(cx,cy-th/2,cellW/2,th,col);
+      if(dir===2)arm(cx-th/2,cy-th/2,th,cellH/2-th/2+th,col);
+      if(dir===3)arm(x,cy-th/2,cellW/2+th/2,th,col);
+    };
+    draw(0,a[0]); draw(1,a[1]); draw(2,a[2]); draw(3,a[3]);
+    x+=cellW;
+  }
+  // powerline 实心/空心箭头 + 半圆（outline.rs:59-93）
+  const px=x+8, cy=cellH/2;
+  ctx.fillStyle=t.p[4];
+  ctx.beginPath(); ctx.moveTo(px,2); ctx.lineTo(px+cellW,cy); ctx.lineTo(px,cellH-2); ctx.closePath(); ctx.fill();
+  ctx.fillStyle=t.p[5];
+  ctx.beginPath(); ctx.moveTo(px+cellW+4,2); ctx.lineTo(px+cellW*2+4,cy); ctx.lineTo(px+cellW+4,cellH-2); ctx.closePath(); ctx.fill();
+  const rx=px+cellW*2+12, r=Math.min(cellW,cellH/2)-2, c=(Math.SQRT2-1)*4/3;
+  ctx.strokeStyle=t.p[6]; ctx.lineWidth=tt; ctx.beginPath();
+  ctx.moveTo(rx,cy); ctx.lineTo(rx+2,cy);
+  ctx.bezierCurveTo(rx+2+r*c*0+ r*0.2, cy-r, rx+r, cy-r, rx+r+2, cy);
+  ctx.bezierCurveTo(rx+r, cy+r, rx+2+r*0.2, cy+r, rx+2, cy);
+  ctx.stroke();
+  // 灰阶块：alpha = (code-0x2590)/4
+  let gx=rx+cellW+24;
+  [.25,.5,.75,1].forEach(a=>{ctx.fillStyle=alphaHex(t.fg,a); ctx.fillRect(gx,4,cellW,cellH-8); gx+=cellW+2;});
+}
+
+/* ============ 通知 toast（3s/会话 节流、64 条保留的演示） ============ */
+let lastToast=0;
+function toast(title,body){
+  const now=Date.now(); if(now-lastToast<3000)return; lastToast=now;
+  const d=document.createElement("div"); d.className="toast";
+  const t1=document.createElement("div"); t1.textContent=title;
+  const t2=document.createElement("div"); t2.className="s"; t2.textContent=body;
+  d.append(t1,t2); document.getElementById("toasts").appendChild(d);
+  setTimeout(()=>d.remove(),4200);
+}
+
+/* ============ 键位 ============ */
+document.addEventListener("keydown",e=>{
+  const mod=e.ctrlKey||e.metaKey;
+  if(mod&&e.shiftKey&&e.code==="KeyB"){e.preventDefault(); toggleCol(e.altKey?"p":"s"); return;}
+  if(mod&&e.code==="KeyB"&&!e.shiftKey&&!e.altKey){e.preventDefault(); toggleCol("s"); return;}
+  if(mod&&e.shiftKey&&e.code==="KeyT"){e.preventDefault();
+    state.sessions.push({title:"shell-"+(state.sessions.length+1),dir:"~",look:"idle",recs:[]});
+    state.active=state.sessions.length-1; renderSessions(); renderTerm(); return;}
+  if(mod&&e.shiftKey&&e.code==="KeyW"){e.preventDefault();
+    state.sessions.splice(state.active,1);
+    if(!state.sessions.length)seedSessions();
+    state.active=Math.min(state.active,state.sessions.length-1);
+    renderSessions(); renderTerm(); return;}
+  if(e.altKey&&/^[1-9]$/.test(e.key)){e.preventDefault();
+    const i=+e.key-1; if(i<state.sessions.length){state.active=i; renderSessions(); renderTerm();} return;}
+  if(mod&&e.code==="KeyF"&&e.shiftKey){e.preventDefault(); toggleFind(); return;}
+  if(mod&&e.code==="Comma"){e.preventDefault(); openSettings(!document.getElementById("settings").classList.contains("show")); return;}
+  if(mod&&(e.key==="="||e.key==="+")){e.preventDefault(); state.zoom=Math.min(72-state.size,state.zoom+1); renderTerm(); return;}
+  if(mod&&e.key==="-"){e.preventDefault(); state.zoom=Math.max(6-state.size,state.zoom-1); renderTerm(); return;}
+  if(mod&&e.key==="0"){e.preventDefault(); state.zoom=0; renderTerm(); return;}
+  if(e.key==="Escape"){openSettings(false); document.getElementById("find").classList.remove("show");}
+});
+document.getElementById("term").addEventListener("mousedown",()=>{state.focus=true; renderTerm();});
+document.getElementById("win").addEventListener("mousedown",e=>{
+  if(!e.target.closest(".term")){state.focus=false; renderTerm();}
+});
+
+/* ============ 工具条 ============ */
+document.getElementById("btnNotes").addEventListener("click",e=>{
+  document.body.classList.toggle("notes");
+  e.currentTarget.setAttribute("aria-pressed",document.body.classList.contains("notes"));
+});
+document.getElementById("btnWall").addEventListener("click",()=>{
+  const d=document.getElementById("desk");
+  d.dataset.wall=d.dataset.wall==="light"?"":"light";
+});
+document.getElementById("btnBlur").addEventListener("click",e=>{
+  state.blur=!state.blur; applyTheme();
+  e.currentTarget.setAttribute("aria-pressed",state.blur);
+});
+document.getElementById("btnFind").addEventListener("click",toggleFind);
+document.getElementById("btnGeo").addEventListener("click",()=>document.getElementById("geo").classList.toggle("show"));
+document.getElementById("btnSet").addEventListener("click",()=>openSettings(!document.getElementById("settings").classList.contains("show")));
+
+/* ============ 启动 ============ */
+seedSessions(); buildSettings(); applyTheme();
+setTimeout(()=>toast("Command finished","tests · pytest 24 passed"),600);
+</script>
+</body>
+</html>

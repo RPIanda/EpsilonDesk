@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "id": "tokyo-night",
+  "title": "Tokyo Night",
+  "revision": 2,
+  "author": "配色上游 :enkia（Tokyo Night）· 打包 RPianda",
+  "license": "MIT",
+  "upstream_theme": "tokyo-night",
+  "dark": true,
+
+  "roles": {
+    "background": "#1A1B26",
+    "foreground": "#C0CAF5",
+    "cursor-color": "#C0CAF5",
+    "cursor-text": "#15161E",
+    "selection-background": "#33467C",
+    "selection-foreground": "#C0CAF5"
+  },
+  "ansi": [
+    "#15161E", "#F7768E", "#9ECE6A", "#E0AF68", "#7AA2F7", "#BB9AF7", "#7DCFFF", "#A9B1D6",
+    "#414868", "#F7768E", "#9ECE6A", "#E0AF68", "#7AA2F7", "#BB9AF7", "#7DCFFF", "#C0CAF5"
+  ],
+
+  "deviation": [],
+
+  "font": {
+    "family": "Monocraft",
+    "woff2": "monocraft-400.woff2",
+    "cell_advance_units": 720,
+    "units_per_em": 1080,
+
+    "cjk_family": "Sarasa Mono SC",
+    "cjk_woff2": "sarasa-mono-sc-400.woff2",
+    "cjk_advance_units": 500,
+    "cjk_units_per_em": 1000,
+
+    "grid_face": "LD Term Grid tokyo-night",
+    "grid_unicode_ranges": "U+00B1, U+00B7, U+00D7, U+2022, U+2039-203A, U+2212, U+2248, U+2500-259F, U+25E6, U+266A-266C, U+2800-28FF",
+
+    "size": 12,
+    "line_height": 1.3333,
+    "ligatures": false
+  },
+
+  "wallpaper": {
+    "file": "wallpaper-liftoff-dusk.webp",
+    "style": "photo",
+    "width": 2560,
+    "height": 1440
+  }
+}
