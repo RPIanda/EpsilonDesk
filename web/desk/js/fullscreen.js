@@ -1,0 +1,117 @@
+/* ============================================================================
+   edesk v2 · fullscreen.js — 浏览器层全屏：默认进入 + 手势降级。
+
+   浏览器只允许在瞬态用户激活（点击 / 按键）里调用 requestFullscreen，
+   页面加载时直接调用通常会被拒绝。策略因此分三层：
+     ① 加载时先尝试自动 requestFullscreen（kiosk / 已授权内核可能放行）；
+     ② 被拒绝时只挂一组一次性捕获监听：首次 click / keydown 再请求一次。
+        不 preventDefault、不 stopPropagation，桌面第一下操作照常生效；
+        请求过即撤监听，成功失败都不再抢；其他入口（Super+Esc 等）进入
+        全屏也会经 fullscreenchange 把监听撤掉；用户主动退出全屏后不会
+        被拉回去，重新访问页面才重新按默认策略尝试；
+     ③ 已安装 PWA 由 manifest.json 的 display_override（fullscreen 优先、
+        standalone 兜底）进入无浏览器壳的应用窗口。
+   已经在元素全屏或 display-mode: fullscreen 里时跳过，不重复请求。
+   ========================================================================== */
+
+const GESTURE_EVENTS = ['click', 'keydown'];
+const FS_EVENTS = ['fullscreenchange', 'webkitfullscreenchange'];
+const NON_ACTIVATING_KEYS = new Set([
+  'Escape', 'Esc', 'Shift', 'Control', 'Alt', 'Meta', 'OS', 'CapsLock', 'AltGraph', 'Fn',
+]);
+
+function fullscreenElementOf(doc) {
+  return doc.fullscreenElement || doc.webkitFullscreenElement || null;
+}
+
+function requestTarget(doc) {
+  const root = doc?.documentElement;
+  if (!root) return null;
+  const fn = root.requestFullscreen || root.webkitRequestFullscreen;
+  return typeof fn === 'function' ? { root, fn } : null;
+}
+
+function requestFullscreen(doc) {
+  if (!doc || fullscreenElementOf(doc) || doc.fullscreenEnabled === false) {
+    return Promise.resolve(false);
+  }
+  const target = requestTarget(doc);
+  if (!target) return Promise.resolve(false);
+  try {
+    return Promise.resolve(target.fn.call(target.root)).then(() => true, () => false);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
+function exitFullscreen(doc) {
+  if (!doc || !fullscreenElementOf(doc)) return Promise.resolve(false);
+  const fn = doc.exitFullscreen || doc.webkitExitFullscreen;
+  if (typeof fn !== 'function') return Promise.resolve(false);
+  try {
+    return Promise.resolve(fn.call(doc)).then(() => true, () => false);
+  } catch {
+    return Promise.resolve(false);
+  }
+}
+
+/** 切换浏览器层全屏。wm 的 Super+Esc 与默认全屏共用这一条 request/exit 路径，
+ *  含 webkit 前缀兜底；非安全上下文 / 被策略禁掉时的 rejection 一律吞掉。 */
+export function toggleBrowserFullscreen(doc = document) {
+  if (fullscreenElementOf(doc)) return exitFullscreen(doc);
+  return requestFullscreen(doc);
+}
+
+/** 访问页面时的默认全屏：自动尝试一次，被拦截则等首次点击或按键再试一次。 */
+export function initDefaultFullscreen(win = window, doc = document) {
+  if (!win || !doc) return;
+  if (fullscreenElementOf(doc) || doc.fullscreenEnabled === false) return;
+  if (!requestTarget(doc)) return;
+  try {
+    if (typeof win.matchMedia === 'function'
+      && win.matchMedia('(display-mode: fullscreen)').matches) return;
+  } catch { /* 没有 matchMedia 的宿主按普通窗口处理 */ }
+
+  let settled = false;
+  let armed = false;
+
+  function onGesture(ev) {
+    if (settled) return;
+    if (ev?.type === 'keydown') {
+      if (ev.isComposing || NON_ACTIVATING_KEYS.has(String(ev.key ?? ''))) return;
+    }
+    settle();
+    requestFullscreen(doc);
+  }
+
+  function onFsChange() {
+    if (fullscreenElementOf(doc)) settle();
+  }
+
+  function disarm() {
+    if (!armed) return;
+    armed = false;
+    for (const type of GESTURE_EVENTS) win.removeEventListener(type, onGesture, true);
+    for (const type of FS_EVENTS) doc.removeEventListener(type, onFsChange);
+  }
+
+  function settle() {
+    if (settled) return;
+    settled = true;
+    disarm();
+  }
+
+  function arm() {
+    if (settled || armed || fullscreenElementOf(doc)) return;
+    armed = true;
+    for (const type of GESTURE_EVENTS) {
+      win.addEventListener(type, onGesture, { capture: true, passive: true });
+    }
+    for (const type of FS_EVENTS) doc.addEventListener(type, onFsChange);
+  }
+
+  requestFullscreen(doc).then((ok) => {
+    if (ok) settle();
+    else arm();
+  });
+}

@@ -21,6 +21,7 @@ import * as api from './api.js';
 import * as conn from './conn.js';
 import { startAdapt } from './adapt.js';
 import { h, byId } from './dom.js';
+import { initDefaultFullscreen } from './fullscreen.js';
 import { createIsland } from './island.js';
 
 const root = document.documentElement;
@@ -95,6 +96,7 @@ function attachGoodbye() {
    ------------------------------------------------------------------------ */
 
 async function main() {
+  initDefaultFullscreen();   // 访问即尝试全屏；被浏览器拦截则首次点击/按键再进
   startAdapt();
   island = createIsland();   // 出厂即顶栏形态（见 island.js 构造末尾），这一句之后
                              // 右上角再不存在「先画胶囊、再被顶栏盖掉」的那一帧

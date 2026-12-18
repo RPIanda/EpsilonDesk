@@ -25,6 +25,7 @@
    -------------------------------------------------------------------------- */
 
 import { h } from './dom.js';
+import { toggleBrowserFullscreen } from './fullscreen.js';
 import { icon } from './icons.js';
 
 /* 大小合同（2026-12-05 用户口径）：窗口宽度固定且不可调整，整个屏幕只有一扇
@@ -111,16 +112,11 @@ export function createWM({ surface, band, onChange = () => {} }) {
   const kindOf = (id) => windows.get(id)?.kind || null;
 
   /** 全屏＝浏览器那层壳的开关，不是带宽的开关（与 maximize 分得很清）。
-   *  实现只在这一处：桌面壳启动器里那条「全屏」项现在也走这里，
-   *  免得两处各写一份 requestFullscreen 而将来只有一处记得处理 rejection。
-   *  非安全上下文／被策略禁掉时 requestFullscreen 会 reject，如实吞掉并
-   *  保持按钮原样——按钮状态永远由 fullscreenchange 说，不由点击意图说。 */
+   *  request/exit（含 webkit 前缀与 rejection 吞掉）收敛在 fullscreen.js，
+   *  桌面壳启动器的「全屏」项与默认全屏走同一条路径。按钮状态永远由
+   *  fullscreenchange 说，不由点击意图说。 */
   function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      Promise.resolve(document.exitFullscreen()).catch(() => {});
-      return;
-    }
-    Promise.resolve(document.documentElement.requestFullscreen?.()).catch(() => {});
+    toggleBrowserFullscreen();
   }
 
   function close(id) {
