@@ -34,7 +34,7 @@ function listenerBag() {
   };
 }
 
-function makeEnv({ plan = ['reject'], mode = 'browser', api = 'standard', enabled = true } = {}) {
+function makeEnv({ plan = ['reject'], mode = 'browser', api = 'standard', enabled = true, search = '' } = {}) {
   let index = 0;
   const calls = { request: 0, exit: 0 };
   const winBag = listenerBag();
@@ -49,11 +49,13 @@ function makeEnv({ plan = ['reject'], mode = 'browser', api = 'standard', enable
     dispatch(type, ev) { docBag.fire(type, ev); },
   };
   const win = {
+    location: { search },
     addEventListener(type, fn) { winBag.add(type, fn); },
     removeEventListener(type, fn) { winBag.remove(type, fn); },
     dispatch(type, ev) { winBag.fire(type, ev); },
     matchMedia: (q) => ({ matches: q === '(display-mode: fullscreen)' && mode === 'fullscreen' }),
   };
+  doc.defaultView = win;
   const onRequest = () => {
     calls.request += 1;
     const outcome = plan[Math.min(index, plan.length - 1)];
@@ -219,7 +221,33 @@ for (const setup of [
   assert.equal(await toggleBrowserFullscreen(denied.doc), false);
 }
 
-// ⑨ 接线与页面契约
+// ⑨ kiosk 启动（?kiosk=1）：不自动全屏、不挂首次交互监听，Super+Esc 也不再请求
+for (const search of ['?kiosk=1', '?foo=1&kiosk=1']) {
+  const env = makeEnv({ plan: ['resolve'], search });
+  initDefaultFullscreen(env.win, env.doc);
+  await tick();
+  assert.equal(env.calls.request, 0, 'kiosk 下不许自动 requestFullscreen');
+  assert.equal(env.winBag.count(), 0, 'kiosk 下不挂手势监听');
+  assert.equal(env.docBag.count(), 0);
+  env.win.dispatch('click', noopEvent('click'));
+  env.win.dispatch('keydown', { type: 'keydown', key: 'a', isComposing: false });
+  await tick();
+  assert.equal(env.calls.request, 0, 'kiosk 下首次交互也不补全屏');
+  assert.equal(await toggleBrowserFullscreen(env.doc), false);
+  assert.equal(env.calls.request, 0, 'kiosk 下 Super+Esc 不发 requestFullscreen');
+  assert.equal(env.calls.exit, 0);
+}
+
+// ⑩ 非 kiosk 查询参数不误伤：默认全屏与首次点击降级照常
+{
+  const env = makeEnv({ plan: ['reject'], search: '?foo=1&kiosk=0' });
+  initDefaultFullscreen(env.win, env.doc);
+  await tick();
+  assert.equal(env.calls.request, 1);
+  assert.equal(env.winBag.map.get('click')?.size, 1);
+}
+
+// ⑪ 接线与页面契约
 const mainJs = read('web/desk/js/main.js');
 assert.match(mainJs, /import \{[^}]*initDefaultFullscreen[^}]*\} from '\.\/fullscreen\.js'/,
   'main.js 没有引入默认全屏模块');

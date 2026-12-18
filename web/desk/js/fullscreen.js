@@ -12,6 +12,7 @@
      ③ 已安装 PWA 由 manifest.json 的 display_override（fullscreen 优先、
         standalone 兜底）进入无浏览器壳的应用窗口。
    已经在元素全屏或 display-mode: fullscreen 里时跳过，不重复请求。
+   ?kiosk=1 时跳过自动全屏与 Super+Esc 切换，避免浏览器 kiosk 下弹出原生退出提示。
    ========================================================================== */
 
 const GESTURE_EVENTS = ['click', 'keydown'];
@@ -19,6 +20,15 @@ const FS_EVENTS = ['fullscreenchange', 'webkitfullscreenchange'];
 const NON_ACTIVATING_KEYS = new Set([
   'Escape', 'Esc', 'Shift', 'Control', 'Alt', 'Meta', 'OS', 'CapsLock', 'AltGraph', 'Fn',
 ]);
+
+function isKioskLaunch(win) {
+  try {
+    const search = win?.location?.search;
+    return typeof search === 'string' && new URLSearchParams(search).get('kiosk') === '1';
+  } catch {
+    return false;
+  }
+}
 
 function fullscreenElementOf(doc) {
   return doc.fullscreenElement || doc.webkitFullscreenElement || null;
@@ -56,8 +66,10 @@ function exitFullscreen(doc) {
 }
 
 /** 切换浏览器层全屏。wm 的 Super+Esc 与默认全屏共用这一条 request/exit 路径，
- *  含 webkit 前缀兜底；非安全上下文 / 被策略禁掉时的 rejection 一律吞掉。 */
-export function toggleBrowserFullscreen(doc = document) {
+ *  含 webkit 前缀兜底；非安全上下文 / 被策略禁掉时的 rejection 一律吞掉；
+ *  ?kiosk=1 时直接返回 false，不触发 requestFullscreen。 */
+export function toggleBrowserFullscreen(doc = document, win = doc?.defaultView || globalThis) {
+  if (isKioskLaunch(win)) return Promise.resolve(false);
   if (fullscreenElementOf(doc)) return exitFullscreen(doc);
   return requestFullscreen(doc);
 }
@@ -65,6 +77,7 @@ export function toggleBrowserFullscreen(doc = document) {
 /** 访问页面时的默认全屏：自动尝试一次，被拦截则等首次点击或按键再试一次。 */
 export function initDefaultFullscreen(win = window, doc = document) {
   if (!win || !doc) return;
+  if (isKioskLaunch(win)) return;
   if (fullscreenElementOf(doc) || doc.fullscreenEnabled === false) return;
   if (!requestTarget(doc)) return;
   try {

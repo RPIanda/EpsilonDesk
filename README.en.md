@@ -135,6 +135,20 @@ PYTHONPATH=src python3 -m edesk.backends.renderer_webkitgtk \
   --url http://127.0.0.1:8080
 ```
 
+### Browser kiosk
+
+Use Chrome or Edge kiosk mode from an existing desktop session:
+
+```bash
+google-chrome --kiosk --user-data-dir="$HOME/.config/edesk-chrome-kiosk" \
+  "http://127.0.0.1:8080/desk/?kiosk=1"
+# or
+microsoft-edge --kiosk --user-data-dir="$HOME/.config/edesk-edge-kiosk" \
+  "http://127.0.0.1:8080/desk/?kiosk=1"
+```
+
+`?kiosk=1` skips automatic fullscreen and the Super+Esc fullscreen toggle so the browser's native fullscreen exit prompt is not triggered. Esc does not exit kiosk mode; use Alt+F4 or terminate the browser process. If you changed the port or use LAN HTTPS, replace the URL with the actual address.
+
 ### systemd
 
 The one-command installer writes and enables `~/.config/systemd/user/edesk.service` (falling back to a background launcher without user systemd; with `--prefix` it does not register the unit, which stays under the prefix for inspection). `systemd/` also contains system-level service, kiosk, slice and sysusers/tmpfiles templates. Adjust paths and users for the target system, then enable:

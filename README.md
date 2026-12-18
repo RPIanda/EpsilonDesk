@@ -135,6 +135,20 @@ PYTHONPATH=src python3 -m edesk.backends.renderer_webkitgtk \
   --url http://127.0.0.1:8080
 ```
 
+### 浏览器 kiosk
+
+在已有桌面环境中用 Chrome/Edge 的 kiosk 模式访问：
+
+```bash
+google-chrome --kiosk --user-data-dir="$HOME/.config/edesk-chrome-kiosk" \
+  "http://127.0.0.1:8080/desk/?kiosk=1"
+# 或
+microsoft-edge --kiosk --user-data-dir="$HOME/.config/edesk-edge-kiosk" \
+  "http://127.0.0.1:8080/desk/?kiosk=1"
+```
+
+`?kiosk=1` 会跳过自动全屏和 Super+Esc 全屏切换，避免触发浏览器原生全屏退出提示。kiosk 模式下 Esc 不会退出，退出需用 Alt+F4 或结束对应浏览器进程；若修改过端口或使用局域网 HTTPS，请换成实际访问地址。
+
 ### systemd
 
 一键安装默认写入 `~/.config/systemd/user/edesk.service` 并启用（无用户 systemd 时退回后台启动器；`--prefix` 时不注册，unit 留在 prefix 下供检查）。`systemd/` 下另提供服务、kiosk、slice 以及 sysusers/tmpfiles 的系统级模板，按目标系统的安装路径与用户调整后启用：
