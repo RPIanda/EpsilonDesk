@@ -149,3 +149,46 @@ html[data-view="app"] .desk { display: flex; }
 }
 
 html[data-viewport="compact"] .brand__name { display: none; }
+
+/* ==========================================================================
+   手机竖屏降级提示（#rotate-hint）：仅在手机/平板竖屏且无法锁定横屏时显示。
+   提示层与卡片都不吃指针事件，不拦截首次点击/触摸；不做画布旋转或坐标变换。
+   ========================================================================== */
+.rotate-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: max(var(--sp-4), env(safe-area-inset-top))
+    max(var(--sp-4), env(safe-area-inset-right))
+    max(var(--sp-4), env(safe-area-inset-bottom))
+    max(var(--sp-4), env(safe-area-inset-left));
+  background: var(--scrim-bg);
+  pointer-events: none;
+  text-align: center;
+}
+.rotate-hint[hidden] { display: none; }
+.rotate-hint__card {
+  display: grid;
+  gap: var(--sp-2);
+  max-width: min(22rem, 100%);
+  padding: var(--sp-6) var(--sp-8);
+  border: var(--glass-edge);
+  border-radius: var(--radius-window);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+.rotate-hint__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-label);
+  color: var(--c-ink);
+}
+.rotate-hint__detail {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--c-muted);
+}

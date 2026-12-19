@@ -101,6 +101,15 @@
     <div id="island-root" hidden></div>
   </main>
 
+  <!-- 手机竖屏降级提示：仅由 fullscreen.js 在手机/平板竖屏且无法锁定横屏时揭开；
+       pointer-events:none 不拦截触摸，不做旋转画布/坐标变换。 -->
+  <div id="rotate-hint" class="rotate-hint" role="status" aria-live="polite" hidden>
+    <div class="rotate-hint__card">
+      <p class="rotate-hint__title">请横屏使用</p>
+      <p class="rotate-hint__detail">将设备横过来，桌面会按宽屏铺满。</p>
+    </div>
+  </div>
+
   <noscript>
     <p class="noscript-note">
       eDesk 需要 JavaScript 才能运行 — 请在浏览器中启用脚本后刷新。

@@ -135,14 +135,20 @@ Every field has a default, so the service starts without a configuration file. W
 
 ### LAN HTTPS
 
-Use `./install.sh --listen lan` for the one-command installer; it creates and maintains the local CA and leaf certificate, then prints `https://<device-ip>:8443/desk/` (change the port with `--https-port`). When running manually:
+Use `./install.sh --listen lan` for the one-command installer; it creates and maintains the local CA and leaf certificate, prints `https://<device-ip>:8443/desk/` (change the port with `--https-port`), and reminds you to allow the port through `ufw` / `firewalld`. When running manually:
 
 ```bash
 PYTHONPATH=src python3 -m edesk tls          # inspect or create the local CA and leaf
 PYTHONPATH=src python3 -m edesk tls --status # inspect only
 ```
 
-Install the root certificate (`ca-cert.pem`) from `tls/` in the state directory on a phone or tablet, then open `https://<device-ip>:8443/desk/`. Restricting source addresses with a firewall is still recommended in LAN mode.
+The root certificate `ca-cert.pem` lives under `tls/` in the state directory: `~/.local/share/edesk/state/tls/ca-cert.pem` by default for the one-command installer, or `<prefix>/state/tls/ca-cert.pem` with `--prefix`. Restricting source addresses with a firewall is still recommended in LAN mode.
+
+### Phone access and landscape
+
+Phones and tablets must use the LAN HTTPS address `https://<device-ip>:8443/desk/` (HTTP 8080 listens on `127.0.0.1` only and is unreachable from the phone). After allowing port 8443 on a trusted network, open that address in the phone browser. The service uses a local self-signed CA; until the root certificate is trusted, the browser will usually warn that the certificate is untrusted or the connection is not private. Install and trust the `ca-cert.pem` above in the phone/tablet system settings first; for temporary testing on a trusted network only, you may verify the device IP and continue through the browser warning.
+
+Landscape support is progressive: the page never forces orientation arbitrarily. Only after a user gesture successfully enters fullscreen on a phone/tablet (for example, the first tap or key press that triggers fullscreen) does it try `screen.orientation.lock('landscape')`; a missing API, thrown error or rejected Promise is ignored quietly. When automatic landscape is unavailable, the portrait page shows a “请横屏使用” (“please rotate to landscape”) fallback hint that hides automatically in landscape; the hint does not intercept touches and does not rotate the canvas or otherwise transform touch coordinates. Desktop browsers, the local kiosk, and the browser kiosk with `?kiosk=1` are unaffected. If the phone has system rotation lock enabled, turn it off before rotating.
 
 ### Local kiosk
 

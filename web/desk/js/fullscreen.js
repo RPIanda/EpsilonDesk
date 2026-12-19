@@ -13,6 +13,12 @@
         standalone 兜底）进入无浏览器壳的应用窗口。
    已经在元素全屏或 display-mode: fullscreen 里时跳过，不重复请求。
    ?kiosk=1 时跳过自动全屏与 Super+Esc 切换，避免浏览器 kiosk 下弹出原生退出提示。
+
+   手机横屏：网页不能随意锁方向；只有手机/非 kiosk 场景，在用户手势触发的全屏
+   进入成功之后才尝试 screen.orientation.lock('landscape')，同步异常与 Promise
+   rejection 一律吞掉。锁定不可用/失败时，竖屏显示 #rotate-hint「请横屏使用」，
+   横屏隐藏；提示层 pointer-events:none，不拦触摸，也不旋转画布或变换触摸坐标。
+   桌面浏览器与 kiosk 不尝试锁方向，也不显示提示。
    ========================================================================== */
 
 const GESTURE_EVENTS = ['click', 'keydown'];
@@ -20,6 +26,7 @@ const FS_EVENTS = ['fullscreenchange', 'webkitfullscreenchange'];
 const NON_ACTIVATING_KEYS = new Set([
   'Escape', 'Esc', 'Shift', 'Control', 'Alt', 'Meta', 'OS', 'CapsLock', 'AltGraph', 'Fn',
 ]);
+const HANDHELD_UA = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|OpenHarmony/i;
 
 function isKioskLaunch(win) {
   try {
@@ -27,6 +34,46 @@ function isKioskLaunch(win) {
     return typeof search === 'string' && new URLSearchParams(search).get('kiosk') === '1';
   } catch {
     return false;
+  }
+}
+
+function isHandheldDevice(win) {
+  if (!win || isKioskLaunch(win)) return false;
+  const nav = win.navigator;
+  const ua = typeof nav?.userAgent === 'string' ? nav.userAgent : '';
+  if (HANDHELD_UA.test(ua)) return true;
+  if (nav?.userAgentData?.mobile === true) return true;
+  let coarse = false;
+  try {
+    coarse = typeof win.matchMedia === 'function'
+      && win.matchMedia('(pointer: coarse)').matches === true
+      && win.matchMedia('(hover: none)').matches === true;
+  } catch { coarse = false; }
+  if (!coarse || !(Number(nav?.maxTouchPoints) > 0)) return false;
+  const sw = Number(win.screen?.width);
+  const sh = Number(win.screen?.height);
+  return sw > 0 && sh > 0 && Math.min(sw, sh) <= 900;
+}
+
+function isPortrait(win) {
+  try {
+    if (typeof win?.matchMedia === 'function') {
+      return win.matchMedia('(orientation: portrait)').matches === true;
+    }
+  } catch { /* 回退到视口尺寸 */ }
+  const w = Number(win?.innerWidth);
+  const h = Number(win?.innerHeight);
+  return w > 0 && h > 0 && h > w;
+}
+
+function tryLockLandscape(win) {
+  if (!isHandheldDevice(win)) return Promise.resolve(false);
+  try {
+    const orientation = win?.screen?.orientation;
+    if (!orientation || typeof orientation.lock !== 'function') return Promise.resolve(false);
+    return Promise.resolve(orientation.lock('landscape')).then(() => true, () => false);
+  } catch {
+    return Promise.resolve(false);
   }
 }
 
@@ -41,14 +88,17 @@ function requestTarget(doc) {
   return typeof fn === 'function' ? { root, fn } : null;
 }
 
-function requestFullscreen(doc) {
+function requestFullscreen(doc, win, fromGesture = false) {
   if (!doc || fullscreenElementOf(doc) || doc.fullscreenEnabled === false) {
     return Promise.resolve(false);
   }
   const target = requestTarget(doc);
   if (!target) return Promise.resolve(false);
   try {
-    return Promise.resolve(target.fn.call(target.root)).then(() => true, () => false);
+    return Promise.resolve(target.fn.call(target.root)).then(() => {
+      if (fromGesture) tryLockLandscape(win).catch(() => {});
+      return true;
+    }, () => false);
   } catch {
     return Promise.resolve(false);
   }
@@ -71,7 +121,7 @@ function exitFullscreen(doc) {
 export function toggleBrowserFullscreen(doc = document, win = doc?.defaultView || globalThis) {
   if (isKioskLaunch(win)) return Promise.resolve(false);
   if (fullscreenElementOf(doc)) return exitFullscreen(doc);
-  return requestFullscreen(doc);
+  return requestFullscreen(doc, win, true);
 }
 
 /** 访问页面时的默认全屏：自动尝试一次，被拦截则等首次点击或按键再试一次。 */
@@ -94,7 +144,7 @@ export function initDefaultFullscreen(win = window, doc = document) {
       if (ev.isComposing || NON_ACTIVATING_KEYS.has(String(ev.key ?? ''))) return;
     }
     settle();
-    requestFullscreen(doc);
+    requestFullscreen(doc, win, true);
   }
 
   function onFsChange() {
@@ -123,8 +173,32 @@ export function initDefaultFullscreen(win = window, doc = document) {
     for (const type of FS_EVENTS) doc.addEventListener(type, onFsChange);
   }
 
-  requestFullscreen(doc).then((ok) => {
+  requestFullscreen(doc, win, false).then((ok) => {
     if (ok) settle();
     else arm();
   });
+}
+
+/** 手机竖屏降级提示：仅手机/非 kiosk 监听视口方向；横屏或桌面/kiosk 保持隐藏。 */
+export function initMobileLandscape(win = window, doc = document) {
+  if (!win || !doc) return;
+  const hint = typeof doc.getElementById === 'function' ? doc.getElementById('rotate-hint') : null;
+  if (!hint || !isHandheldDevice(win)) {
+    if (hint) hint.hidden = true;
+    return;
+  }
+  function sync() {
+    hint.hidden = !isPortrait(win);
+  }
+  sync();
+  if (typeof win.addEventListener === 'function') {
+    win.addEventListener('resize', sync, { passive: true });
+    win.addEventListener('orientationchange', sync, { passive: true });
+  }
+  try {
+    const orientation = win.screen?.orientation;
+    if (orientation && typeof orientation.addEventListener === 'function') {
+      orientation.addEventListener('change', sync);
+    }
+  } catch { /* 没有 screen.orientation 事件的宿主只靠 resize/orientationchange */ }
 }

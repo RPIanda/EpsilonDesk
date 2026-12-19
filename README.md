@@ -135,14 +135,20 @@ PYTHONPATH=src python3 -m edesk serve
 
 ### 局域网 HTTPS
 
-一键安装使用 `./install.sh --listen lan`；安装器生成并维护本地 CA 与叶证书，启动后打印 `https://<设备IP>:8443/desk/`（端口可用 `--https-port` 修改）。手动运行时可用：
+一键安装使用 `./install.sh --listen lan`；安装器生成并维护本地 CA 与叶证书，启动后打印 `https://<设备IP>:8443/desk/`（端口可用 `--https-port` 修改），并提示用 `ufw` / `firewalld` 放行端口。手动运行时可用：
 
 ```bash
 PYTHONPATH=src python3 -m edesk tls          # 查看/生成本地 CA 与叶证书
 PYTHONPATH=src python3 -m edesk tls --status # 只看现状
 ```
 
-把状态目录 `tls/` 下的根证书（`ca-cert.pem`）安装到手机或平板后，访问 `https://<设备IP>:8443/desk/`。局域网模式仍建议限制来源地址。
+根证书 `ca-cert.pem` 位于状态目录的 `tls/` 下：一键安装默认在 `~/.local/share/edesk/state/tls/ca-cert.pem`，使用 `--prefix` 时为 `<prefix>/state/tls/ca-cert.pem`。局域网模式仍建议用防火墙限制来源地址。
+
+### 手机访问与横屏
+
+手机或平板必须访问局域网 HTTPS 地址 `https://<设备IP>:8443/desk/`（HTTP 8080 只监听 `127.0.0.1`，手机无法访问）。在可信网络中放行 8443 后，用手机浏览器打开该地址。服务使用本地自签 CA，尚未信任根证书时浏览器通常会提示“证书不受信任”或“不是私密连接”：建议先在手机/平板的系统设置中安装并信任上面的 `ca-cert.pem` 再访问；仅在可信网络临时测试时，也可确认设备 IP 无误后按浏览器提示继续访问。
+
+手机横屏采用渐进增强：网页不会强行锁定方向，只会在手机/平板的用户手势触发全屏成功后尝试 `screen.orientation.lock('landscape')`（例如首次点击或按键进入全屏时）；API 不存在、调用抛错或 Promise 被拒绝都会被安静忽略。无法自动横屏时，竖屏页面会显示“请横屏使用”降级提示，转成横屏后自动隐藏；该提示不拦截触摸，也不使用旋转画布等影响触摸坐标的做法。桌面浏览器、本机 kiosk 与 `?kiosk=1` 浏览器 kiosk 不受这套逻辑影响。若手机系统开启了方向锁定，请先解除后再横屏。
 
 ### 本机 kiosk
 
