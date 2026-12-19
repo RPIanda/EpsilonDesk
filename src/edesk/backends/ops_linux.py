@@ -18,6 +18,7 @@ Design: docs/specs/2026-09-18-edesk-boot-wifi-backend.md sections 4 and 7.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import os
 import re
@@ -44,6 +45,8 @@ OPS_NAMES: frozenset[str] = frozenset(
 _TOKEN = re.compile(r"^[a-zA-Z0-9@_.\-]+$")
 _TZ = re.compile(r"^[A-Za-z0-9_+/-]+$")
 _UFW_WORDS = re.compile(r"^[a-zA-Z0-9_.\-/ :]+$")  # "22/tcp", "192.168.1.0/24 80/tcp"
+_PING_TIME = re.compile(r"time[=<]\s*([0-9]+(?:\.[0-9]+)?)\s*ms")
+_PROBE_HOST = "1.1.1.1"
 
 #: WSL 内经 interop 可达的 Windows 侧命令。注意：**interop 拉起的 Windows
 #: 进程隶属发行版生命周期**，`wsl --shutdown` 会把它们一并杀掉（批卅Х 真机
@@ -149,11 +152,13 @@ class OpsLinuxBackend:
     def __init__(self, *, runner: Runner | None = None,
                  command_timeout: float = 20.0,
                  tool_exists_fn: Callable[[str], bool] | None = None,
-                 sudo_user: str = "root") -> None:
+                 sudo_user: str = "root",
+                 sysfs_net_root: str = "/sys/class/net") -> None:
         self._runner = runner or _subprocess_runner
         self._timeout = float(command_timeout)
         self._tool_exists = tool_exists_fn or shutil.which
         self._closed = False
+        self._sysfs_net = Path(sysfs_net_root)
 
     async def close(self) -> None:
         self._closed = True
@@ -309,6 +314,177 @@ class OpsLinuxBackend:
         except json.JSONDecodeError as exc:
             raise OpsError(f"ip -j addr parse failed: {exc}") from exc
         return tuple(rows)
+
+    def _sysfs_text(self, iface: str, *parts: str) -> str:
+        try:
+            return (self._sysfs_net / iface).joinpath(*parts).read_text(
+                encoding="utf-8", errors="replace").strip()
+        except OSError:
+            return ""
+
+    def _sysfs_int(self, iface: str, *parts: str) -> int | None:
+        raw = self._sysfs_text(iface, *parts)
+        if not raw or not raw.isdigit():
+            return None
+        return int(raw)
+
+    async def _ping_once(self, host: str) -> float | None:
+        try:
+            rc, out, _ = await self._exec(
+                ["ping", "-n", "-c", "1", "-W", "1", host], check=False)
+        except OpsError:
+            return None
+        if rc != 0 and not out:
+            return None
+        m = _PING_TIME.search(out or "")
+        if not m:
+            return None
+        try:
+            value = float(m.group(1))
+        except ValueError:
+            return None
+        return value if value >= 0 else None
+
+    async def network_status(self, *, ping: bool = True,
+                             probe_host: str = _PROBE_HOST) -> dict[str, Any]:
+        """Active-route network status for the bar icon and Ethernet panel.
+
+        Mirrors ``omarchy-network-status --verbose``: default route via
+        ``ip -j route get``, address prefix via ``ip -j addr show dev``,
+        counters/speed/duplex/carrier from sysfs, optional ``iw`` for Wi-Fi
+        and two one-shot pings (gateway + probe host) run in parallel.
+        Missing capabilities stay explicit: no ``ping`` sets
+        ``ping_available=False`` and omits both latency keys instead of
+        inventing samples.
+        """
+        self._ensure_open()
+        try:
+            host = str(ipaddress.ip_address(probe_host))
+        except ValueError:
+            host = _PROBE_HOST
+        rc, out, _ = await self._exec(
+            ["ip", "-j", "route", "get", host], check=False)
+        route: dict[str, Any] = {}
+        if rc == 0 and out.strip():
+            try:
+                parsed = json.loads(out)
+            except json.JSONDecodeError as exc:
+                raise OpsError(f"ip -j route parse failed: {exc}") from exc
+            if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+                route = parsed[0]
+
+        iface = ""
+        try:
+            iface = validate_token(str(route.get("dev") or ""), what="interface")
+        except ValueError:
+            iface = ""
+        if not iface:
+            return {
+                "connected": False, "iface": "", "type": "", "ip": "", "prefix": None,
+                "gateway": "", "rx_bytes": None, "tx_bytes": None,
+                "speed_mbps": None, "duplex": "", "carrier": None,
+                "ping_available": bool(self._tool_exists("ping")),
+            }
+
+        gateway = ""
+        raw_gw = str(route.get("gateway") or "")
+        if raw_gw:
+            try:
+                gateway = str(ipaddress.ip_address(raw_gw))
+            except ValueError:
+                gateway = ""
+        ip = ""
+        raw_src = str(route.get("prefsrc") or "")
+        if raw_src:
+            try:
+                ip = str(ipaddress.ip_address(raw_src))
+            except ValueError:
+                ip = ""
+
+        addr_info: list[dict[str, Any]] = []
+        rc, out, _ = await self._exec(
+            ["ip", "-j", "addr", "show", "dev", iface], check=False)
+        if rc == 0 and out.strip():
+            try:
+                rows = json.loads(out)
+            except json.JSONDecodeError:
+                rows = []
+            if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+                for entry in rows[0].get("addr_info", []):
+                    if isinstance(entry, dict) and entry.get("family") == "inet":
+                        addr_info.append(entry)
+        if not ip and addr_info:
+            try:
+                ip = str(ipaddress.ip_address(str(addr_info[0].get("local") or "")))
+            except ValueError:
+                ip = ""
+        prefix: int | None = None
+        if addr_info:
+            chosen = next((a for a in addr_info if str(a.get("local") or "") == ip),
+                          addr_info[0])
+            p = chosen.get("prefixlen")
+            if isinstance(p, int) and 0 <= p <= 32:
+                prefix = p
+
+        is_wifi = (self._sysfs_net / iface / "wireless").is_dir()
+        speed_raw = self._sysfs_int(iface, "speed")
+        speed_mbps = speed_raw if speed_raw and 0 < speed_raw <= 4_000_000 else None
+        duplex_raw = self._sysfs_text(iface, "duplex")
+        duplex = duplex_raw if duplex_raw in ("full", "half") else ""
+        carrier_raw = self._sysfs_text(iface, "carrier")
+        carrier = True if carrier_raw == "1" else False if carrier_raw == "0" else None
+
+        status: dict[str, Any] = {
+            "connected": True,
+            "iface": iface,
+            "type": "wifi" if is_wifi else "ethernet",
+            "ip": ip,
+            "prefix": prefix,
+            "gateway": gateway,
+            "rx_bytes": self._sysfs_int(iface, "statistics", "rx_bytes"),
+            "tx_bytes": self._sysfs_int(iface, "statistics", "tx_bytes"),
+            "speed_mbps": speed_mbps,
+            "duplex": duplex,
+            "carrier": carrier,
+        }
+        if is_wifi:
+            ssid, signal_dbm, freq_mhz, bitrate = "", None, None, ""
+            if self._tool_exists("iw"):
+                try:
+                    rc, out, _ = await self._exec(["iw", "dev", iface, "link"], check=False)
+                except OpsError:
+                    rc, out = 1, ""
+                if rc == 0 and out:
+                    m = re.search(r"^\s*SSID:\s*(.*)$", out, re.M)
+                    if m:
+                        ssid = m.group(1).strip()
+                    m = re.search(r"^\s*signal:\s*(-?[0-9]+(?:\.[0-9]+)?)\s*dBm", out, re.M)
+                    if m:
+                        sig = float(m.group(1))
+                        signal_dbm = int(sig) if sig.is_integer() else sig
+                    m = re.search(r"^\s*freq:\s*([0-9]+)", out, re.M)
+                    if m:
+                        freq_mhz = int(m.group(1))
+                    m = re.search(r"^\s*tx bitrate:\s*([0-9.]+)\s*(\S+)", out, re.M)
+                    if m:
+                        bitrate = f"{m.group(1)} {m.group(2)}"
+            status.update({"ssid": ssid, "signal_dbm": signal_dbm,
+                           "freq_mhz": freq_mhz, "bitrate": bitrate})
+
+        ping_available = bool(self._tool_exists("ping"))
+        status["ping_available"] = ping_available
+        if ping and ping_available:
+            probes = []
+            if gateway:
+                probes.append(self._ping_once(gateway))
+            probes.append(self._ping_once(host))
+            results = await asyncio.gather(*probes)
+            if gateway:
+                status["router_ping_ms"] = results[0]
+                status["internet_ping_ms"] = results[1]
+            else:
+                status["internet_ping_ms"] = results[0]
+        return status
 
     # -- 8. timezone / NTP ---------------------------------------------------------------------
 

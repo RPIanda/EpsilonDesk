@@ -26,6 +26,7 @@ _KEY_RE = re.compile(r"^[A-Za-z0-9._-]*$")
 
 def register(app: web.Application) -> None:
     app.router.add_get("/api/v1/net/interfaces", interfaces)
+    app.router.add_get("/api/v1/net/status", net_status)
     app.router.add_get("/api/v1/net/netplan", netplan_read)
     app.router.add_post("/api/v1/net/try", require_admin(netplan_try))
     app.router.add_post("/api/v1/net/rollback", require_admin(netplan_rollback))
@@ -50,6 +51,18 @@ async def interfaces(request: web.Request) -> web.Response:
         if isinstance(r, dict)
     ]
     return ok({"interfaces": slim})
+
+
+async def net_status(request: web.Request) -> web.Response:
+    """Active-route status for the top-bar network slot and Ethernet panel.
+
+    ``?ping=0`` skips the two one-shot probes (panel closed: the bar only
+    needs the default route); the default keeps them for the open panel.
+    """
+    state = state_of(request)
+    ping = request.query.get("ping", "1").lower() not in ("0", "false", "no")
+    status = await state.ops.network_status(ping=ping)
+    return ok({"status": status})
 
 
 async def netplan_read(request: web.Request) -> web.Response:

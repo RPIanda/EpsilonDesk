@@ -234,6 +234,12 @@ export function kickSession(sid) { return request('DELETE', `/sessions/${encodeU
 
 export function timeStatus() { return request('GET', '/time'); }
 export function netInterfaces() { return request('GET', '/net/interfaces'); }
+/** 默认路由 + 网口详情（顶栏网络槽与网口面板）：{status:{connected, iface, type, ip,
+ *  prefix, gateway, rx_bytes, tx_bytes, speed_mbps, duplex, carrier,
+ *  ping_available, router_ping_ms?, internet_ping_ms?}}。ping=false 跳过 1s 探针。 */
+export function netStatus({ ping = true } = {}) {
+  return request('GET', `/net/status${ping ? '' : '?ping=0'}`);
+}
 
 /* 静默降级包装：能力缺失（501）与不可达时返回 null，调用方据此隐藏区块，
    而不是抛错打断页面（设计文档 §能力可探测、缺失即降级）。 */

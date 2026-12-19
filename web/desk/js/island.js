@@ -40,6 +40,7 @@ import { h, byId, stepped, formatBytes, formatUptime } from './dom.js';
 import { icon } from './icons.js';
 import { currentState } from './runtime.js';
 import { RuntimeState } from './liveness.js';
+import * as nf from './nerd-bar.js';
 
 const POWER_LABELS = {
   shutdown: '关机',
@@ -171,10 +172,12 @@ export function createIsland() {
   const sysmonSlot = h('button.island__slot', {
     type: 'button', dataset: { slot: 'sysmon' },
     attrs: { 'aria-label': '系统资源', title: '系统资源' },
-  }, icon('btop') || h('span.island__glyph', {}, '▮'), h('span.island__slot-v'));
+  }, h('span.island__nf', { attrs: { 'aria-hidden': 'true' } }, nf.NF_CHART_LINE),
+  h('span.island__slot-v'));
   const resBox = h('div.island__res[hidden]', { role: 'dialog', 'aria-label': '系统资源' });
   const barRight = h('span.island__right', {}, sysmonSlot);
   const calBox = h('div.island__cal[hidden]', { role: 'dialog', 'aria-label': '日历' });
+  const netBox = h('div.island__net[hidden]', { role: 'dialog', 'aria-label': '网络' });
 
   const pill = h('div.island__pill', {},
     brandSlot, wifiSlot, batterySlot, centerBox, barRight, pillDate, pillTasks, mediaSlot,
@@ -230,7 +233,7 @@ export function createIsland() {
     h('span'), h('div.island__lockout-bar', {}, h('i')));
 
   const island = h('div.island', { dataset: { open: 'false', media: 'off' } },
-    pill, calBox, resBox, panel, lockoutBar);
+    pill, calBox, resBox, netBox, panel, lockoutBar);
   root.replaceChildren(island);
 
   /* ---- 状态 ---- */
@@ -260,6 +263,15 @@ export function createIsland() {
   const trend = { cpu: [], memory: [] };
   let resOpen = false;        // 顶栏资源下拉是否开着
   let calOpen = false;        // 顶栏时钟点开的日历下拉
+  let netOpen = false;        // 顶栏网络槽点开的网口面板
+  let netStatus = null;       // /net/status.status 最近一份真值（null＝未知/能力缺失）
+  let netFresh = false;       // 面板打开后收到过带计数器的样本
+  let netThroughput = null;   // Omarchy throughputState 状态
+  let netPing = null;         // Omarchy pingLatencyState 状态
+  let netPhraseIdx = 0;
+  let netPollTimer = null;
+  let netPhraseTimer = null;
+  let netPollGen = 0;
   let barClockTimer = null;   // 顶栏钟点每分钟自己刷一次（sbar 态靠形态切换刷，顶栏常驻没人刷）
   let autoTimer = null;       // sbar 展开态 10s 无操作自动收起（触屏/键盘通道；悬停期挂起）
   let leaveTimer = null;      // sbar 指针离岛 400ms 宽限后全收
@@ -320,7 +332,7 @@ export function createIsland() {
 
   function setCal(on) {
     calOpen = Boolean(on);
-    if (calOpen) { renderCalendar(); setRes(false); }   // 两个下拉不同时开（点一个即换）
+    if (calOpen) { renderCalendar(); setRes(false); setNet(false); }   // 下拉不同时开（点一个即换）
     calBox.hidden = !calOpen;
     clockBtn.dataset.open = calOpen ? 'true' : 'false';
   }
@@ -410,6 +422,7 @@ export function createIsland() {
       clearInterval(barClockTimer); barClockTimer = null;
       setCal(false);
       setRes(false);
+      setNet(false);
       powerWrap.appendChild(actionsBox);
       pill.insertBefore(wifiSlot, centerBox);
       pill.insertBefore(batterySlot, centerBox);
@@ -500,10 +513,134 @@ export function createIsland() {
 
   function setRes(on) {
     resOpen = Boolean(on);
-    if (resOpen) renderResCard();
+    if (resOpen) { renderResCard(); setCal(false); setNet(false); }   // 下拉不同时开（点一个即换）
     resBox.hidden = !resOpen;
     sysmonSlot.dataset.open = resOpen ? 'true' : 'false';
-    if (resOpen) setCal(false);      // 两个下拉不同时开（点一个即换）
+  }
+
+  /* ---- 网口面板（Omarchy Ethernet 面板同款字段/文案，数据只认真实 /net/status） ---- */
+  const barNf = (ch) => h('span.island__nf', { attrs: { 'aria-hidden': 'true' } }, ch);
+
+  function applyNetSample(status) {
+    const now = Date.now() / 1000;
+    if (typeof status.rx_bytes === 'number' && typeof status.tx_bytes === 'number') {
+      netThroughput = nf.throughputState(netThroughput || {}, {
+        iface: status.iface || '',
+        rx_bytes: status.rx_bytes,
+        tx_bytes: status.tx_bytes,
+      }, now);
+    } else {
+      netThroughput = null;
+    }
+    netPing = nf.pingLatencyState(netPing || {}, {
+      iface: status.iface || '',
+      router_ping_ms: status.router_ping_ms,
+      internet_ping_ms: status.internet_ping_ms,
+    }, nf.PING_HISTORY_WINDOW, nf.PING_AVERAGE_WINDOW);
+  }
+
+  async function pullNetStatus({ ping = false, panel = false } = {}) {
+    const gen = netPollGen;
+    let body = null;
+    try { body = await api.netStatus({ ping }); } catch { body = null; }
+    if (gen !== netPollGen) return;              // 开关过面板：旧响应作废
+    if (panel ? !netOpen : netOpen) return;      // 开着时只吃带探针的面板轮询
+    if (body && body.status && typeof body.status === 'object') {
+      netStatus = body.status;
+      if (panel) {
+        netFresh = true;
+        applyNetSample(netStatus);
+      }
+    } else {
+      netStatus = null;
+      if (panel) netFresh = false;
+    }
+    renderWifi();
+    if (netOpen) renderNetPanel();
+  }
+
+  function netCell(label, value, urgent = false) {
+    return [
+      h('span.island__net-k', {}, label),
+      h('span.island__net-v', urgent ? { dataset: { state: 'urgent' } } : null, value),
+    ];
+  }
+
+  function renderNetPanel() {
+    if (!netOpen) return;
+    const info = netStatus || {};
+    const connectivity = nf.netConnectivity(netStatus);
+    const connected = Boolean(info.connected);
+    const hasPing = nf.internetPingReadable(
+      netPing ? netPing.internetPingSamples : [], connectivity);
+    const pingMs = netPing ? netPing.internetPingLatency : -1;
+    const loss = netPing ? netPing.internetPingPacketLoss : 0;
+    const urgent = hasPing && loss > 0;
+    const transfer = netFresh && Boolean(netStatus)
+      && typeof info.rx_bytes === 'number' && typeof info.tx_bytes === 'number';
+    const downRate = netThroughput ? netThroughput.downloadRate : 0;
+    const upRate = netThroughput ? netThroughput.uploadRate : 0;
+    const metaText = nf.networkMeta(netStatus, netPhraseIdx);
+    netBox.replaceChildren(
+      h('div.island__net-hero',
+        h('span.island__net-hero-ico.island__nf', {
+          attrs: { 'aria-hidden': 'true' },
+          dataset: { state: connected ? 'on' : 'off' },
+        }, nf.barNetworkIcon(connected, connectivity)),
+        h('div.island__net-hero-text',
+          h('div.island__net-title', {}, nf.networkHeading(netStatus)),
+          metaText ? h('div.island__net-meta', {}, metaText) : null)),
+      h('div.island__net-grid',
+        ...netCell(nf.NET_LABELS.ping, nf.formatPingLatency(pingMs, hasPing), urgent),
+        ...netCell(nf.NET_LABELS.packetLoss, nf.formatPacketLoss(loss, hasPing), urgent),
+        ...netCell(nf.NET_LABELS.receiving, transfer ? nf.formatRate(downRate) : '--'),
+        ...netCell(nf.NET_LABELS.sending, transfer ? nf.formatRate(upRate) : '--'),
+        ...netCell(nf.NET_LABELS.downloaded, transfer ? nf.formatBytes(info.rx_bytes) : '--'),
+        ...netCell(nf.NET_LABELS.uploaded, transfer ? nf.formatBytes(info.tx_bytes) : '--'),
+        ...netCell(nf.NET_LABELS.ipAddress, info.ip || '--'),
+        ...netCell(nf.NET_LABELS.gateway, info.gateway || '--')),
+    );
+  }
+
+  function setNet(on) {
+    const wasOpen = netOpen;
+    on = Boolean(on) && barOn;
+    if (on === netOpen) return;
+    if (on) { setCal(false); setRes(false); }
+    netOpen = on;
+    netPollGen += 1;
+    if (on) {
+      netFresh = false;
+      netThroughput = null;
+      netPing = null;
+      netPhraseIdx = 0;
+      netBox.hidden = false;
+      wifiSlot.dataset.open = 'true';
+      renderNetPanel();
+      clearInterval(netPollTimer);
+      netPollTimer = setInterval(() => {
+        if (netOpen) pullNetStatus({ ping: true, panel: true });
+      }, nf.NET_POLL_MS);
+      clearInterval(netPhraseTimer);
+      netPhraseTimer = setInterval(() => {
+        if (!netOpen) return;
+        const info = netStatus || {};
+        if (info.type === 'ethernet' || info.type === 'wifi') {
+          netPhraseIdx = (netPhraseIdx + 1) % nf.CONNECTION_PHRASES.length;
+          renderNetPanel();
+        }
+      }, nf.PHRASE_INTERVAL_MS);
+      pullNetStatus({ ping: true, panel: true });
+    } else {
+      clearInterval(netPollTimer); netPollTimer = null;
+      clearInterval(netPhraseTimer); netPhraseTimer = null;
+      netBox.hidden = true;
+      wifiSlot.dataset.open = 'false';
+      netFresh = false;
+      netThroughput = null;
+      netPing = null;
+      if (wasOpen && barOn) pullNetStatus({ ping: false });
+    }
   }
 
   brandSlot.addEventListener('click', (ev) => {
@@ -521,15 +658,17 @@ export function createIsland() {
   });
   /* 点下拉外面 / 按 Esc 都收（触屏优先：不能只绑 hover 或只绑键盘） */
   document.addEventListener('pointerdown', (ev) => {
-    if (!calOpen && !resOpen) return;
+    if (!calOpen && !resOpen && !netOpen) return;
     const inside = (sel) => Boolean(ev.target.closest && ev.target.closest(sel));
     if (calOpen && !inside('.island__cal, .island__clock')) setCal(false);
     if (resOpen && !inside('.island__res, .island__slot[data-slot="sysmon"]')) setRes(false);
+    if (netOpen && !inside('.island__net, .island__slot[data-slot="wifi"]')) setNet(false);
   }, true);
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (calOpen) { ev.stopPropagation(); setCal(false); }
     if (resOpen) { ev.stopPropagation(); setRes(false); }
+    if (netOpen) { ev.stopPropagation(); setNet(false); }
   }, true);
 
   function setTasks(items, onActivate) {
@@ -612,13 +751,31 @@ export function createIsland() {
   function renderWifi() {
     wifiSlot.replaceChildren();
     if (wifiMirror) wifiMirror(wifiSummary());   // 托盘镜像（批 XZG）：与槽位同一份真值
-    const tapHint = sbarOn && sectionOpener ? ' · 点击打开网络设置' : '';
+    const tapHint = barOn ? ' · 点击查看网口详情'
+      : sbarOn && sectionOpener ? ' · 点击打开网络设置' : '';
     const apMode = hotspotOn || (guard && (guard.phase === 'hotspot_up' || guard.phase === 'hotspot_serve'));
     if (apMode) {
       wifiSlot.dataset.state = 'pending';
-      wifiSlot.append(h('i.island__ap-dot'), slotGlyph('isl-net', 'wifi', 'WiFi'),
+      wifiSlot.append(h('i.island__ap-dot'),
+        barOn ? barNf(nf.NF_ETHERNET) : slotGlyph('isl-net', 'wifi', 'WiFi'),
         h('span', {}, 'AP'));
       wifiSlot.title = '热点配网模式：edesk-setup';
+      return;
+    }
+    if (barOn) {
+      /* 顶栏网络槽换成 Omarchy 同款 Nerd Font 线性字形：真值走 /net/status 的默认路由，
+         后端不可用/尚未回来时退回 Wi-Fi link 能力，不凭空造连接态。 */
+      const st = netStatus;
+      const connected = st ? Boolean(st.connected) : Boolean(link && link.connected);
+      const connectivity = st ? nf.netConnectivity(st) : 'full';
+      wifiSlot.dataset.state = connected ? 'on' : 'off';
+      const rssi = link && typeof link.rssi_dbm === 'number' ? ` · ${link.rssi_dbm} dBm` : '';
+      let label;
+      if (st) label = nf.networkHeading(st);
+      else if (link && link.connected) label = `${link.ssid || 'Wi-Fi'}${rssi}`;
+      else label = link ? 'Wi-Fi 未连接' : '网络状态未知';
+      wifiSlot.title = `${label}${tapHint}`;
+      wifiSlot.append(barNf(nf.barNetworkIcon(connected, connectivity)));
       return;
     }
     if (link && link.connected) {
@@ -644,12 +801,15 @@ export function createIsland() {
     if (!battery || battery.present === false) {
       batterySlot.dataset.state = 'on';
       batterySlot.title = '市电供电';
-      batterySlot.append(slotGlyph('isl-batt', 'zap', '⌁'), h('span', {}, '市电'));
+      batterySlot.append(barOn ? barNf(nf.barBatteryIcon(battery)) : slotGlyph('isl-batt', 'zap', '⌁'),
+        h('span', {}, '市电'));
     } else {
       batterySlot.dataset.state = 'on';
       const pct = Math.round(battery.percent);
       batterySlot.title = battery.charging ? `充电中 ${pct}%` : `电池 ${pct}%`;
-      batterySlot.append(slotGlyph('isl-batt', battery.charging ? 'battery-charging' : 'battery-medium', '▮'),
+      batterySlot.append(
+        barOn ? barNf(nf.barBatteryIcon(battery))
+          : slotGlyph('isl-batt', battery.charging ? 'battery-charging' : 'battery-medium', '▮'),
         h('span', {}, `${pct}%`));
     }
     foot.textContent = !battery || battery.present === false
@@ -1111,8 +1271,13 @@ export function createIsland() {
     if (!sbarOn || barOn || ev.target.closest('button, .island__powerwrap, .island__slot[data-slot], .island__media')) return;   // 电源段/WiFi 槽/音乐胶囊走自己的道；顶栏形态不靠点按拉伸
     setOpen(!open);
   });
-  // WiFi 槽点击（sbar）→ 设置的网络分区（2026-09-26 四合一批复）
-  wifiSlot.addEventListener('click', () => {
+  // WiFi 槽点击：顶栏形态开网口面板；sbar 胶囊态仍→设置的网络分区（2026-09-26 四合一批复）
+  wifiSlot.addEventListener('click', (ev) => {
+    if (barOn) {
+      ev.stopPropagation();
+      setNet(!netOpen);
+      return;
+    }
     if (!sbarOn || !sectionOpener) return;
     setOpen(false);
     sectionOpener('network');
@@ -1210,6 +1375,7 @@ export function createIsland() {
   /* ---- 数据订阅 ---- */
 
   async function pullAuthoritative() {
+    if (!netOpen) pullNetStatus({ ping: false });
     const status = await api.soft(api.wifiStatus());
     if (status) {
       if (status.link !== undefined) link = status.link;
@@ -1325,6 +1491,9 @@ export function createIsland() {
       clearTimeout(leaveTimer);
       clearPadClock();
       clearTimeout(holdClock);
+      clearInterval(netPollTimer);
+      clearInterval(netPhraseTimer);
+      netPollGen += 1;
       document.removeEventListener('pointerdown', onDocPointerDown);
       document.removeEventListener('pointerup', onDocPointerRelease);
       document.removeEventListener('pointercancel', onDocPointerRelease);

@@ -407,6 +407,34 @@ class ApiStackTest(unittest.TestCase):
                 self.assertEqual(r.status, 501)
         self._call(go())
 
+    def test_net_status_endpoint(self) -> None:
+        async def go() -> None:
+            async with TestClient(TestServer(self._app())) as client:
+                r = await client.get("/api/v1/net/status?ping=0")
+                self.assertEqual(r.status, 200)
+                body = await r.json()
+                self.assertTrue(body["ok"])
+                status = body["status"]
+                self.assertFalse(status["connected"])
+                self.assertEqual(status["iface"], "")
+                self.assertIn("ping_available", status)
+                r2 = await client.get("/api/v1/net/status")
+                self.assertEqual(r2.status, 200)
+                self.assertTrue((await r2.json())["ok"])
+        self._call(go())
+
+    def test_net_status_501_without_ip(self) -> None:
+        ops = make_ops(FakeOpsRunner().runner, lambda name: False)
+
+        async def go() -> None:
+            async with TestClient(TestServer(self._app(ops=ops))) as client:
+                r = await client.get("/api/v1/net/status")
+                self.assertEqual(r.status, 501)
+                body = await r.json()
+                self.assertFalse(body["ok"])
+                self.assertIn("unavailable", body["error"])
+        self._call(go())
+
     # -- power ------------------------------------------------------------------
 
     def test_power_is_open_but_origin_guarded(self) -> None:

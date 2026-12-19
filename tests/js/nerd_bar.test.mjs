@@ -1,0 +1,144 @@
+// node tests/js/nerd_bar.test.mjs
+// 顶栏 Nerd Font 字形（Omarchy 官方码位）+ 网口面板模型/文案/后端接线对账。
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import * as nf from '../../web/desk/js/nerd-bar.js';
+
+const url = (p) => new URL(`../../${p}`, import.meta.url);
+const js = readFileSync(url('web/desk/js/island.js'), 'utf8');
+const css = readFileSync(url('web/desk/css/island.css'), 'utf8');
+const api = readFileSync(url('web/desk/js/api.js'), 'utf8');
+const route = readFileSync(url('src/edesk/api/routes/net.py'), 'utf8');
+const hex = (ch) => ch.codePointAt(0).toString(16).toUpperCase();
+
+/* ---- 1. 码位：系统资源 / 网络 / 电池 / 市电 ----------------------------- */
+assert.equal(hex(nf.NF_CHART_LINE), 'F012A', '系统资源槽必须是 md-chart_line U+F012A');
+assert.equal(hex(nf.NF_ETHERNET), 'F0200', '网口字形必须是 md-ethernet U+F0200');
+assert.equal(hex(nf.NF_ETHERNET_OFF), 'F0202', '受限/断开必须是 md-ethernet_cable_off U+F0202');
+assert.equal(hex(nf.NF_POWER_PLUG), 'F06A5', '无电池市电必须是 md-power_plug U+F06A5');
+assert.equal(nf.BATTERY_DEFAULT_ICONS.length, 10);
+assert.equal(nf.BATTERY_CHARGING_ICONS.length, 10);
+assert.deepEqual(nf.BATTERY_DEFAULT_ICONS.map(hex),
+  ['F007A', 'F007B', 'F007C', 'F007D', 'F007E', 'F007F', 'F0080', 'F0081', 'F0082', 'F0079']);
+assert.deepEqual(nf.BATTERY_CHARGING_ICONS.map(hex),
+  ['F089C', 'F0086', 'F0087', 'F0088', 'F089D', 'F0089', 'F089E', 'F008A', 'F008B', 'F0085']);
+assert.equal(nf.NERD_FONT_CODEPOINTS.length, 24);
+assert.equal(new Set(nf.NERD_FONT_CODEPOINTS).size, 24, '子集码位不许重复');
+for (const ch of [nf.NF_CHART_LINE, nf.NF_ETHERNET, nf.NF_ETHERNET_OFF, nf.NF_POWER_PLUG,
+  ...nf.BATTERY_DEFAULT_ICONS, ...nf.BATTERY_CHARGING_ICONS]) {
+  assert.ok(nf.NERD_FONT_CODEPOINTS.includes(ch.codePointAt(0)), `码位 U+${hex(ch)} 不在子集清单`);
+}
+
+/* ---- 2. 电池档位与网络图标映射（Omarchy batteryIcon / connectionIcon） -- */
+assert.equal(nf.batteryIcon({ present: false, percent: 50, charging: false }), '');
+assert.equal(hex(nf.batteryIcon({ percent: 5, charging: false })), 'F007A');
+assert.equal(hex(nf.batteryIcon({ percent: 55, charging: false })), 'F007F');
+assert.equal(hex(nf.batteryIcon({ percent: 100, charging: false })), 'F0079');
+assert.equal(hex(nf.batteryIcon({ percent: 25, charging: true })), 'F0087');
+assert.equal(hex(nf.batteryIcon({ percent: 100, charging: true })), 'F0085');
+assert.equal(hex(nf.barBatteryIcon(null)), 'F06A5');
+assert.equal(hex(nf.barBatteryIcon({ present: false, percent: 0, charging: false })), 'F06A5');
+assert.equal(hex(nf.barNetworkIcon(true, 'full')), 'F0200');
+assert.equal(hex(nf.barNetworkIcon(false, 'none')), 'F0202');
+assert.equal(hex(nf.barNetworkIcon(true, 'portal')), 'F0202');
+assert.equal(hex(nf.barNetworkIcon(true, 'limited')), 'F0202');
+
+/* ---- 3. Omarchy 格式化与状态机 ------------------------------------------ */
+assert.equal(nf.formatHeaderSpeed(100), '100mbit');
+assert.equal(nf.formatHeaderSpeed(2500), '2.5gbit');
+assert.equal(nf.formatHeaderSpeed(1000), '1gbit');
+assert.equal(nf.formatHeaderSpeed(null), '');
+assert.equal(nf.formatBytes(0), '0 B');
+assert.equal(nf.formatBytes(1536), '1.5 KB');
+assert.equal(nf.formatBytes(1048576), '1.0 MB');
+assert.equal(nf.formatBytes(1073741824), '1.00 GB');
+assert.equal(nf.formatBytes(-5), '0 B');
+assert.equal(nf.formatRate(2048), '2.0 KB/s');
+assert.equal(nf.formatPingLatency(12, false), '--');
+assert.equal(nf.formatPingLatency(-1, true), 'Timeout');
+assert.equal(nf.formatPingLatency(5.24, true), '5.2 ms');
+assert.equal(nf.formatPingLatency(12.6, true), '13 ms');
+assert.equal(nf.formatPacketLoss(0, false), '--');
+assert.equal(nf.formatPacketLoss(0, true), '0%');
+assert.equal(nf.formatPacketLoss(25, true), '25%');
+
+const t0 = 1000;
+const first = nf.throughputState({}, { iface: 'eth0', rx_bytes: 1000, tx_bytes: 2000 }, t0);
+assert.equal(first.downloadRate, 0, '首样本不能造脉冲');
+assert.equal(first.uploadRate, 0);
+const second = nf.throughputState(first, { iface: 'eth0', rx_bytes: 3048, tx_bytes: 2000 }, t0 + 2);
+assert.equal(second.downloadRate, 1024);
+assert.equal(second.uploadRate, 0);
+const shrink = nf.throughputState(second, { iface: 'eth0', rx_bytes: 100, tx_bytes: 100 }, t0 + 3);
+assert.equal(shrink.downloadRate, 0, '计数器回绕/下降必须夹到 0');
+const switched = nf.throughputState(second, { iface: 'eth1', rx_bytes: 99999, tx_bytes: 99999 }, t0 + 4);
+assert.equal(switched.downloadRate, 0, '换网卡重置');
+assert.equal(switched.uploadRate, 0);
+
+const p1 = nf.pingLatencyState({}, { iface: 'eth0', internet_ping_ms: 10, router_ping_ms: 1 }, 24, 5);
+assert.equal(p1.internetPingLatency, 10);
+assert.equal(p1.internetPingPacketLoss, 0);
+const p2 = nf.pingLatencyState(p1, { iface: 'eth0', internet_ping_ms: null }, 24, 5);
+assert.equal(p2.internetPingPacketLoss, 50);
+assert.equal(p2.internetPingLatency, 10, '丢包不污染平均延迟');
+const p3 = nf.pingLatencyState(p2, { iface: 'eth0' }, 24, 5);
+assert.deepEqual(p3.internetPingSamples, [], '探针不可用（键缺席）时清空样本');
+assert.equal(nf.internetPingReadable(p1.internetPingSamples, 'full'), true);
+assert.equal(nf.internetPingReadable(p1.internetPingSamples, 'none'), false);
+assert.equal(nf.internetPingReadable([], 'full'), false);
+
+/* ---- 4. 面板文案 / 字段：与 Omarchy QML 原文案一致，且无 DHCP 项 -------- */
+assert.deepEqual(nf.NET_DETAIL_LABELS,
+  ['Ping', 'Packet Loss', 'Receiving', 'Sending', 'Downloaded', 'Uploaded', 'IP Address', 'Gateway']);
+assert.ok(!nf.NET_DETAIL_LABELS.some((x) => /dhcp|dns/i.test(x)), '面板不许出现 DHCP/DNS 字段');
+assert.equal(nf.CONNECTION_PHRASES.length, 7);
+assert.deepEqual(nf.CONNECTION_PHRASES,
+  ['Wiring bits', 'Handling packets', 'Sorting frames', 'Hauling bytes',
+    'Routing crumbs', 'Counting collisions', 'Bending light']);
+assert.equal(nf.networkHeading({ type: 'ethernet', speed_mbps: 2500 }), 'Ethernet (2.5gbit)');
+assert.equal(nf.networkHeading({ type: 'ethernet', speed_mbps: null }), 'Ethernet');
+assert.equal(nf.networkHeading({ type: 'wifi', ssid: 'HomeNet' }), 'HomeNet');
+assert.equal(nf.networkHeading({ connected: false, iface: '', type: '' }), 'Disconnected');
+assert.equal(nf.networkMeta({ type: 'ethernet', connected: true }, 0), 'WIRING BITS');
+assert.equal(nf.networkMeta({ type: 'ethernet', connected: true }, 6), 'BENDING LIGHT');
+assert.equal(nf.networkMeta({ connected: false, iface: '', type: '' }, 0), 'NOT CONNECTED');
+assert.equal(nf.networkMeta({ connected: true, connectivity: 'limited' }, 0), 'LIMITED INTERNET ACCESS');
+assert.equal(nf.NET_POLL_MS, 1500);
+assert.equal(nf.PHRASE_INTERVAL_MS, 2800);
+
+/* ---- 5. 字体子集与 OFL 许可入库、CSS 接线 ------------------------------- */
+for (const p of ['web/desk/assets/fonts/jetbrains-mono-nerd-400.woff2',
+  'web/desk/assets/fonts/JetBrainsMonoNerdFont-LICENSE.txt']) {
+  assert.ok(existsSync(url(p)), `缺件：${p}`);
+  assert.ok(statSync(url(p)).size > 1000, `${p} 大小异常`);
+}
+const fontHead = readFileSync(url('web/desk/assets/fonts/jetbrains-mono-nerd-400.woff2')).subarray(0, 4).toString('latin1');
+assert.equal(fontHead, 'wOF2', '子集必须是 woff2');
+const lic = readFileSync(url('web/desk/assets/fonts/JetBrainsMonoNerdFont-LICENSE.txt'), 'utf8');
+assert.match(lic, /SIL OPEN FONT LICENSE/);
+assert.match(lic, /JetBrains Mono/);
+assert.match(css, /@font-face\s*\{\s*font-family: "JetBrainsMono Nerd Font";\s*src: url\('\.\.\/assets\/fonts\/jetbrains-mono-nerd-400\.woff2'\) format\('woff2'\);/);
+assert.match(css, /\.island--bar \.island__brand \.island__logo \{[\s\S]*?filter: brightness\(0\) invert\(1\);/,
+  '顶栏 epsilon 标必须白色化且不改 SVG/favicon');
+assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?color: #fff;/);
+assert.match(css, /\.island--bar \.island__net \{/);
+assert.match(css, /\.island__net-v\[data-state="urgent"\]/);
+
+/* ---- 6. island.js / api.js / 路由接线 ---------------------------------- */
+assert.match(js, /import \* as nf from '\.\/nerd-bar\.js';/);
+assert.match(js, /nf\.NF_CHART_LINE/, '系统资源槽必须用 U+F012A');
+assert.match(js, /nf\.barNetworkIcon\(connected, connectivity\)/, '顶栏网络槽必须用 F0200/F0202');
+assert.match(js, /nf\.barBatteryIcon\(battery\)/, '顶栏电池槽必须用 Omarchy 档位字形');
+assert.match(js, /api\.netStatus\(\{ ping \}\)/, '网口面板数据必须走 /net/status');
+assert.match(js, /wifiSlot\.addEventListener\('click'[\s\S]*?if \(barOn\) \{[\s\S]*?setNet\(!netOpen\);/);
+assert.match(js, /\.island__net, \.island__slot\[data-slot="wifi"\]/, '点外面必须收网口面板');
+assert.match(js, /new Set|NET_POLL_MS/, '轮询间隔必须来自 nerd-bar.js 常量');
+assert.doesNotMatch(js, /DHCP|speaker|volume/i, 'island.js 不许出现 DHCP 项或喇叭音量图标');
+const apiBody = readFileSync(url('web/desk/js/island.js'), 'utf8');
+assert.match(apiBody, /setInterval\([\s\S]*?nf\.NET_POLL_MS\)/);
+assert.match(api, /export function netStatus\(\{ ping = true \} = \{\}\)[\s\S]*?\/net\/status\$\{ping \? '' : '\?ping=0'\}/);
+assert.match(route, /\/api\/v1\/net\/status/);
+assert.match(route, /async def net_status/);
+assert.match(route, /state\.ops\.network_status\(ping=ping\)/);
+
+console.log('nerd_bar: 码位/电池网络映射/Omarchy 文案与状态机/字体许可/面板接线 全过');
