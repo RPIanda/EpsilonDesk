@@ -8,11 +8,16 @@
 #   1. detect apt / pacman (and dnf / zypper) and the distro;
 #   2. require Python >= 3.12.1, installing it through the package manager
 #      when the distribution provides a suitable package;
-#   3. create an isolated venv and install aiohttp into it;
+#   3. create an isolated venv and install aiohttp into it (optionally through
+#      the Huawei Cloud PyPI mirror);
 #   4. copy this source tree to a stable install root (never a package build);
 #   5. optionally install the desktop TUI apps through scripts/install.py;
 #   6. write a per-user systemd unit (or a fallback launcher), start it and
 #      verify /api/v1/healthz before printing the access URL.
+#
+# 华为云镜像 / Huawei Cloud mirror (--mirror huawei): only this installer run
+# (and its children) gets a temporary APT_CONFIG + source list for Debian; the
+# system's /etc/apt configuration and the Armbian sources are left untouched.
 #
 # 纪律 / Discipline: no third-party binary or font is added by this script;
 # everything installed from the network is a normal package-manager or pip
@@ -50,6 +55,18 @@ SUDO=()
 APT_UPDATED=0
 SYSTEMD_OK=0
 LAN_IPS=""
+MIRROR_REQUESTED="${EDESK_MIRROR:-official}"
+MIRROR=""
+PIP_INDEX_ARGS=()
+APT_TMP_DIR=""
+APT_SOURCE_LIST=""
+APT_CONFIG_FILE=""
+OS_ID=""
+OS_CODENAME=""
+
+HUAWEI_DEBIAN_MIRROR="https://repo.huaweicloud.com/debian"
+HUAWEI_DEBIAN_SECURITY_MIRROR="https://repo.huaweicloud.com/debian-security"
+HUAWEI_PYPI_INDEX="https://repo.huaweicloud.com/repository/pypi/simple"
 
 # Runtime paths are resolved after argument parsing.
 APP_DIR=""
@@ -93,6 +110,12 @@ EpsilonDesk installer / 一键安装器
       --listen MODE     local | lan
                         local: HTTP+HTTPS bind 127.0.0.1 (default, safest)
                         lan:   HTTPS 8443 binds 0.0.0.0; HTTP 8080 stays 127.0.0.1
+      --mirror MODE     official | huawei | auto（默认 official / default official）
+                        official: 系统原有 apt 源 + 官方 PyPI
+                        huawei:   仅本次安装使用华为云 Debian 镜像（如 trixie、
+                                  trixie-updates、trixie-security）与华为云 PyPI；
+                                  临时 APT_CONFIG，不改 /etc/apt，不触碰 Armbian 源
+                        auto:     中国时区或中文环境时选 huawei，否则 official
       --with-tui        Install missing TUI apps via scripts/install.py
       --without-tui     Do not install TUI apps (default; default in --yes)
       --dry-run         Print every action without changing the machine
@@ -106,6 +129,7 @@ EpsilonDesk installer / 一键安装器
 Examples / 示例:
   ./install.sh
   ./install.sh --yes --listen lan
+  ./install.sh --mirror huawei --yes --listen lan
   ./install.sh --yes --listen local --without-tui
   ./install.sh --dry-run --prefix /tmp/edesk-test
   ./install.sh --uninstall --yes
@@ -114,6 +138,12 @@ Notes / 说明:
   * Python >= 3.12.1 is required. If the distribution has a suitable package the
     installer uses the package manager; otherwise it prints the upgrade path and
     exits without touching the system.
+  * --mirror huawei 只为本次安装进程（及其子进程）生成临时 APT_CONFIG 与
+    source list，退出（包括失败）时自动删除；系统原有 apt 源与 Armbian 源
+    （含 configng）保持原样。官方源仍是默认行为。EDESK_MIRROR 可设置默认值。
+  * Huawei Cloud mirror is opt-in and per-run; it never edits /etc/apt or the
+    Armbian apt sources, and `--mirror official` (the default) keeps everything
+    on the system's original apt sources and official PyPI.
   * The panel has no login page. In lan mode anyone who can reach 8443 has
     administrator capabilities, including a real terminal. Use it only on a
     trusted network and allow the port through the firewall yourself.
@@ -129,7 +159,12 @@ as_root() {
     if [ "$(id -u)" -eq 0 ]; then
         "$@"
     elif [ "${#SUDO[@]}" -gt 0 ]; then
-        "${SUDO[@]}" "$@"
+        if [ -n "${APT_CONFIG:-}" ]; then
+            # sudo strips custom environment variables by default.
+            "${SUDO[@]}" env APT_CONFIG="$APT_CONFIG" "$@"
+        else
+            "${SUDO[@]}" "$@"
+        fi
     else
         die "需要 root 或 sudo 来安装系统包 / root or sudo is required to install system packages"
     fi
@@ -189,6 +224,10 @@ parse_args() {
                 [ "$#" -ge 2 ] || die "--listen 需要 local 或 lan / --listen needs local|lan"
                 LISTEN_MODE="$2"; LISTEN_ARG=1; shift ;;
             --listen=*) LISTEN_MODE="${1#*=}"; LISTEN_ARG=1 ;;
+            --mirror)
+                [ "$#" -ge 2 ] || die "--mirror 需要 official、huawei 或 auto / --mirror needs official|huawei|auto"
+                MIRROR_REQUESTED="$2"; shift ;;
+            --mirror=*) MIRROR_REQUESTED="${1#*=}" ;;
             --http-port)
                 [ "$#" -ge 2 ] || die "--http-port 需要端口 / --http-port needs a port"
                 HTTP_PORT="$2"; HTTP_PORT_ARG=1; shift ;;
@@ -206,6 +245,10 @@ parse_args() {
     if [ -n "$LISTEN_MODE" ] && [ "$LISTEN_MODE" != local ] && [ "$LISTEN_MODE" != lan ]; then
         die "--listen 只接受 local 或 lan / --listen accepts only local or lan"
     fi
+    case "$MIRROR_REQUESTED" in
+        official|huawei|auto) ;;
+        *) die "--mirror 只接受 official、huawei 或 auto / --mirror accepts only official, huawei or auto" ;;
+    esac
     for pair in "http:$HTTP_PORT" "https:$HTTPS_PORT"; do
         name="${pair%%:*}"; value="${pair#*:}"
         [ -n "$value" ] || continue
@@ -269,8 +312,25 @@ detect_os() {
         # shellcheck disable=SC1091
         . /etc/os-release
         DISTRO="${PRETTY_NAME:-${NAME:-Linux}}"
+        OS_ID="${ID:-}"
+        OS_CODENAME="${VERSION_CODENAME:-${UBUNTU_CODENAME:-}}"
     else
         DISTRO="$(uname -srm)"
+    fi
+    if [ -z "$OS_CODENAME" ] && [ -r /etc/armbian-release ]; then
+        local line
+        while IFS= read -r line; do
+            case "$line" in
+                DISTRIBUTION_CODENAME=*)
+                    OS_CODENAME="${line#*=}"
+                    OS_CODENAME="${OS_CODENAME%\"}"
+                    OS_CODENAME="${OS_CODENAME#\"}"
+                    ;;
+            esac
+        done < /etc/armbian-release
+    fi
+    if [ -z "$OS_ID" ] && [ -r /etc/armbian-release ]; then
+        OS_ID=debian
     fi
     case "$(uname -s)" in
         Linux) ;;
@@ -333,6 +393,105 @@ pkg_install() {
         *)
             die "没有可用的包管理器，请手动安装 / no supported package manager; install manually: $*" ;;
     esac
+}
+
+# ---------------------------------------------------------------------------
+# Download mirrors / 下载镜像
+# ---------------------------------------------------------------------------
+china_mirror_preferred() {
+    local tz="${TZ:-}" loc=""
+    if [ -z "$tz" ] && [ -r /etc/timezone ]; then
+        IFS= read -r tz < /etc/timezone || tz=""
+    fi
+    if [ -z "$tz" ] && [ -L /etc/localtime ]; then
+        tz="$(readlink /etc/localtime 2>/dev/null || true)"
+        tz="${tz#*zoneinfo/}"
+    fi
+    case "$tz" in
+        Asia/Shanghai|Asia/Chongqing|Asia/Harbin|Asia/Urumqi|Asia/Hong_Kong|Asia/Macau|Asia/Taipei|PRC)
+            return 0 ;;
+    esac
+    loc="${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}"
+    case "$loc" in
+        zh_CN*|zh_SG*|zh_Hans*|zh_Hant*) return 0 ;;
+    esac
+    return 1
+}
+
+cleanup_apt_mirror() {
+    if [ -n "${APT_TMP_DIR:-}" ]; then
+        rm -rf "$APT_TMP_DIR" 2>/dev/null || true
+    fi
+    APT_TMP_DIR=""
+    APT_SOURCE_LIST=""
+    APT_CONFIG_FILE=""
+}
+
+setup_mirror() {
+    MIRROR="$MIRROR_REQUESTED"
+    if [ "$MIRROR" = auto ]; then
+        if china_mirror_preferred; then
+            MIRROR=huawei
+        else
+            MIRROR=official
+        fi
+        info "镜像源 / mirror: auto -> $MIRROR"
+    fi
+
+    if [ "$MIRROR" != huawei ]; then
+        info "镜像源 / mirror: official（系统原有 apt 源 + 官方 PyPI / existing apt sources + official PyPI）"
+        return 0
+    fi
+
+    PIP_INDEX_ARGS=(--index-url "$HUAWEI_PYPI_INDEX")
+    info "PyPI 镜像 / mirror: $HUAWEI_PYPI_INDEX"
+
+    if [ "$PKG_MGR" != apt ]; then
+        info "非 apt 系统：apt 镜像跳过，pip 仍用华为云 / apt mirror skipped (not apt)"
+        return 0
+    fi
+    case "$OS_ID" in
+        debian|armbian) ;;
+        *)
+            warn "华为云 apt 镜像目前只支持 Debian/Armbian；当前 ID=${OS_ID:-unknown} codename=${OS_CODENAME:-unknown}，保留系统原有 apt 源"
+            return 0
+            ;;
+    esac
+    if [ -z "$OS_CODENAME" ]; then
+        warn "无法识别 Debian 代号，保留系统原有 apt 源 / cannot determine Debian codename"
+        return 0
+    fi
+
+    APT_TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/edesk-apt-mirror.XXXXXX")" \
+        || die "无法创建临时 apt 目录 / cannot create temporary apt directory"
+    chmod 755 "$APT_TMP_DIR"
+    APT_SOURCE_LIST="$APT_TMP_DIR/sources.list"
+    APT_CONFIG_FILE="$APT_TMP_DIR/apt.conf"
+
+    {
+        printf '# Generated by EpsilonDesk install.sh (temporary; removed on exit)\n'
+        printf 'deb %s %s main contrib non-free non-free-firmware\n' "$HUAWEI_DEBIAN_MIRROR" "$OS_CODENAME"
+        if [ "$OS_CODENAME" != sid ] && [ "$OS_CODENAME" != unstable ]; then
+            printf 'deb %s %s-updates main contrib non-free non-free-firmware\n' "$HUAWEI_DEBIAN_MIRROR" "$OS_CODENAME"
+            printf 'deb %s %s-security main contrib non-free non-free-firmware\n' "$HUAWEI_DEBIAN_SECURITY_MIRROR" "$OS_CODENAME"
+        fi
+    } > "$APT_SOURCE_LIST"
+    chmod 644 "$APT_SOURCE_LIST"
+
+    cat > "$APT_CONFIG_FILE" <<EOF
+// Generated by EpsilonDesk install.sh (temporary; removed on exit).
+// Read only by this installer run (and its child processes) via APT_CONFIG.
+Dir::Etc::sourcelist "$APT_SOURCE_LIST";
+Dir::Etc::sourceparts "-";
+APT::Get::List-Cleanup "0";
+Acquire::Retries "3";
+EOF
+    chmod 644 "$APT_CONFIG_FILE"
+
+    export APT_CONFIG="$APT_CONFIG_FILE"
+    trap cleanup_apt_mirror EXIT
+    ok "apt 临时镜像 / temporary apt mirror: $HUAWEI_DEBIAN_MIRROR ($OS_CODENAME + $OS_CODENAME-security)"
+    info "系统 /etc/apt 与 Armbian 源保持原样，安装结束自动清理临时配置 / system apt config and Armbian sources untouched"
 }
 
 # ---------------------------------------------------------------------------
@@ -441,6 +600,10 @@ venv_python_ok() {
     [ -x "$VENV_DIR/bin/python" ] && version_ok "$VENV_DIR/bin/python"
 }
 
+venv_has_pip() {
+    [ -x "$VENV_DIR/bin/python" ] && "$VENV_DIR/bin/python" -m pip --version >/dev/null 2>&1
+}
+
 venv_package_name() {
     local base
     base="$(basename "$PYTHON_BIN")"
@@ -452,10 +615,76 @@ venv_package_name() {
     esac
 }
 
+install_venv_support() {
+    case "$PKG_MGR" in
+        apt)
+            apt_update_once
+            local pkg
+            pkg="$(venv_package_name)"
+            if ! pkg_install "$pkg"; then
+                if [ "$pkg" != python3-venv ]; then
+                    pkg_install python3-venv || true
+                fi
+            fi
+            ;;
+        pacman) pkg_install python || true ;;
+        dnf) pkg_install python3-venv || true ;;
+        zypper) pkg_install python3-venv || true ;;
+        *) : ;;
+    esac
+}
+
+try_ensurepip() {
+    venv_has_pip && return 0
+    "$VENV_DIR/bin/python" -m ensurepip --upgrade >/dev/null 2>&1 || true
+    venv_has_pip
+}
+
+ensure_venv_pip() {
+    if try_ensurepip; then
+        return 0
+    fi
+    warn "venv 缺 pip 且 ensurepip 不可用，补装 venv 包后重试 / venv has no pip and ensurepip is unavailable; installing the venv package"
+    install_venv_support
+    try_ensurepip
+}
+
+create_venv() {
+    rm -rf "$VENV_DIR"
+    mkdir -p "$(dirname "$VENV_DIR")"
+    if "$PYTHON_BIN" -m venv "$@" "$VENV_DIR" 2>/dev/null \
+        && venv_python_ok && venv_has_pip; then
+        return 0
+    fi
+    warn "venv 创建不完整，补装 venv 包后重建 / venv creation incomplete; installing the venv package and retrying"
+    install_venv_support
+    rm -rf "$VENV_DIR"
+    mkdir -p "$(dirname "$VENV_DIR")"
+    "$PYTHON_BIN" -m venv "$@" "$VENV_DIR" \
+        || die "无法创建 venv / cannot create venv at $VENV_DIR"
+    venv_python_ok || die "venv 里的 Python 不可用 / venv Python is unusable"
+    if ! venv_has_pip; then
+        try_ensurepip || die "venv 缺 pip 且 ensurepip 失败 / venv has no pip and ensurepip failed"
+    fi
+}
+
 ensure_venv() {
-    if venv_python_ok; then
+    if venv_python_ok && venv_has_pip; then
         ok "复用 venv / reusing $VENV_DIR"
         return 0
+    fi
+
+    if venv_python_ok; then
+        warn "已有 venv 缺 pip，尝试 ensurepip 修复 / existing venv has no pip; trying to repair"
+        if chosen "$DRY_RUN"; then
+            info "[dry-run] $VENV_DIR/bin/python -m ensurepip --upgrade (install $(venv_package_name) if missing)"
+            return 0
+        fi
+        if ensure_venv_pip; then
+            ok "已修复 venv 的 pip / repaired venv pip: $VENV_DIR"
+            return 0
+        fi
+        warn "修复失败，将重建 venv / repair failed; recreating $VENV_DIR"
     fi
 
     if chosen "$DRY_RUN"; then
@@ -463,27 +692,7 @@ ensure_venv() {
         return 0
     fi
 
-    rm -rf "$VENV_DIR"
-    mkdir -p "$(dirname "$VENV_DIR")"
-    if ! "$PYTHON_BIN" -m venv "$VENV_DIR" 2>/dev/null; then
-        warn "venv 创建失败，尝试安装 venv 包 / venv creation failed; installing the venv package"
-        case "$PKG_MGR" in
-            apt) pkg_install "$(venv_package_name)" ;;
-            pacman) pkg_install python ;;
-            dnf) pkg_install python3-venv || true ;;
-            zypper) pkg_install python3-venv || true ;;
-            *) : ;;
-        esac
-        rm -rf "$VENV_DIR"
-        "$PYTHON_BIN" -m venv "$VENV_DIR" \
-            || die "无法创建 venv / cannot create venv at $VENV_DIR"
-    fi
-    venv_python_ok || die "venv 里的 Python 不可用 / venv Python is unusable"
-    if ! "$VENV_DIR/bin/python" -m pip --version >/dev/null 2>&1; then
-        warn "venv 缺 pip，尝试 ensurepip / venv has no pip; trying ensurepip"
-        "$VENV_DIR/bin/python" -m ensurepip --upgrade >/dev/null 2>&1 \
-            || die "venv 缺 pip / venv has no pip"
-    fi
+    create_venv
     ok "venv: $VENV_DIR"
 }
 
@@ -512,13 +721,23 @@ ensure_aiohttp() {
         return 0
     fi
 
+    local -a pip_args=(--disable-pip-version-check)
+    if [ "${#PIP_INDEX_ARGS[@]}" -gt 0 ]; then
+        pip_args+=("${PIP_INDEX_ARGS[@]}")
+    fi
+    pip_args+=('aiohttp>=3.13')
+
     if chosen "$DRY_RUN"; then
-        info "[dry-run] $VENV_DIR/bin/python -m pip install --disable-pip-version-check 'aiohttp>=3.13'"
+        local shown="--disable-pip-version-check"
+        if [ "${#PIP_INDEX_ARGS[@]}" -gt 0 ]; then
+            shown+=" ${PIP_INDEX_ARGS[*]}"
+        fi
+        info "[dry-run] $VENV_DIR/bin/python -m pip install $shown 'aiohttp>=3.13'"
         return 0
     fi
 
     info "安装 aiohttp / installing aiohttp into the venv"
-    if "$VENV_DIR/bin/python" -m pip install --disable-pip-version-check 'aiohttp>=3.13'; then
+    if "$VENV_DIR/bin/python" -m pip install "${pip_args[@]}"; then
         aiohttp_ok || die "aiohttp 装完仍无法导入 / aiohttp still cannot be imported"
         ok "aiohttp $(aiohttp_version)"
         return 0
@@ -530,9 +749,7 @@ ensure_aiohttp() {
     [ -n "$pkg" ] || die "pip 失败且没有发行版包 / pip failed and no distro package is known"
     pkg_install "$pkg" || die "发行版 aiohttp 安装失败 / distro aiohttp install failed"
     # Recreate with system site-packages so the venv can see the distro module.
-    rm -rf "$VENV_DIR"
-    "$PYTHON_BIN" -m venv --system-site-packages "$VENV_DIR" \
-        || die "无法重建 venv / cannot recreate venv"
+    create_venv --system-site-packages
     aiohttp_ok || die "发行版 aiohttp 仍无法导入 / distro aiohttp still cannot be imported"
     warn "使用发行版 aiohttp $(aiohttp_version)（版本可能低于 pip 源）/ using distro aiohttp"
 }
@@ -1111,6 +1328,7 @@ main() {
     say "${C_BOLD}== EpsilonDesk 一键安装 / installer ==${C_RESET}"
     say "源码 / source: $REPO_ROOT"
     say "安装根 / prefix: $PREFIX"
+    setup_mirror
 
     choose_listen_mode
     choose_tui
@@ -1152,11 +1370,15 @@ main() {
     fi
 
     if chosen "$WITH_TUI"; then
+        if [ "$PKG_MGR" = apt ]; then
+            apt_update_once
+            export EDESK_APT_UPDATED=1
+        fi
         if chosen "$DRY_RUN"; then
-            info "[dry-run] $VENV_DIR/bin/python $APP_DIR/scripts/install.py --with-tui"
+            info "[dry-run] $VENV_DIR/bin/python $APP_DIR.new/scripts/install.py --with-tui"
         else
             info "安装可选 TUI 应用 / installing optional TUI apps"
-            "$VENV_DIR/bin/python" "$APP_DIR/scripts/install.py" --with-tui \
+            "$VENV_DIR/bin/python" "$APP_DIR.new/scripts/install.py" --with-tui \
                 || warn "TUI 安装未全部成功，服务不受影响 / some TUI installs failed; the service is unaffected"
         fi
     else

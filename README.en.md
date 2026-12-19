@@ -40,10 +40,12 @@ The desktop can launch local TUI programs as windows, using the same terminal re
 These programs are not distributed with the repository; the desktop only invokes commands from the system `PATH` (`sparkplayer`, `lazygit`, `yazi` and so on). Add `--with-tui` to the one-command installer to install missing items through the distribution package manager, or run the bundled installer directly:
 
 ```bash
-./install.sh --with-tui               # install the service and missing TUI apps
-python3 scripts/install.py            # interactive: inspect and install missing items
-python3 scripts/install.py --dry-run  # show the commands without running them
-python3 scripts/install.py --without-tui  # status and manual instructions only
+./install.sh --with-tui                  # install the service and missing TUI apps
+./install.sh --with-tui --mirror huawei  # same, with apt on the temporary Huawei Cloud mirror
+python3 scripts/install.py               # interactive: inspect and install missing items
+python3 scripts/install.py --dry-run     # show the commands without running them
+python3 scripts/install.py --mirror huawei  # install TUI packages via the temporary Huawei Cloud apt mirror
+python3 scripts/install.py --without-tui # status and manual instructions only
 ```
 
 It selects `apt` / `dnf` / `pacman` / `zypper` on Linux and `winget` on Windows, and prints official acquisition instructions for programs without a packaged build; every step can be skipped. Once a command is on `PATH`, the corresponding application opens. Missing applications stay on the desktop and show an install notice when clicked, without affecting anything else.
@@ -73,6 +75,20 @@ Run this from the repository root:
 
 The installer detects the distribution (Ubuntu 24.04+/Debian 13+, Raspberry Pi OS Trixie+, Arch/Omarchy; WSL is best-effort), requires Python ≥ 3.12.1 (installs it through the package manager when the distribution provides a suitable package, otherwise prints upgrade guidance and exits), creates an isolated venv and installs `aiohttp`, copies the source to `~/.local/share/edesk`, registers and starts a per-user systemd service (falling back to a background launcher when user systemd is unavailable), verifies `/api/v1/healthz`, and prints the access URLs.
 
+If an existing venv is missing pip (for example because `python3.13-venv` and therefore `ensurepip` were unavailable), the installer no longer treats it as reusable: it first tries `ensurepip`, installs the missing venv package through the package manager (such as `python3.13-venv`) when needed, and only recreates the venv if repair still fails.
+
+### China mirror (Huawei Cloud)
+
+The default keeps the system's existing apt sources and official PyPI. On slow links to the Debian archive (for example single-board computers in mainland China), enable the Huawei Cloud mirror explicitly:
+
+```bash
+./install.sh --mirror huawei
+# non-interactive LAN install:
+./install.sh --mirror huawei --yes --listen lan
+```
+
+`--mirror huawei` creates a temporary `APT_CONFIG` and source list for this installer run (and its child processes) only, pointing at the Huawei Cloud Debian mirror (`trixie`, `trixie-updates`, `trixie-security`, generated from the system's Debian codename); `pip install aiohttp` also switches to the Huawei Cloud PyPI index. The system's `/etc/apt` configuration and Armbian sources (including configng) are left untouched and are not contacted during the mirrored install; temporary files are removed when the installer exits, whether it succeeds or fails. `--mirror auto` selects Huawei Cloud when the system timezone is a China timezone or the locale is `zh_CN`, otherwise official; omitting `--mirror` or passing `--mirror official` always uses the official sources. Mirror choice is per run and not saved; re-runs follow the command line or `EDESK_MIRROR`.
+
 The access mode defaults to **local**: HTTP 8080 and HTTPS 8443 both bind `127.0.0.1`. Enable LAN access explicitly:
 
 ```bash
@@ -87,13 +103,14 @@ Common options:
 | --- | --- |
 | `--yes` | Non-interactive; local on first run, no TUI apps |
 | `--listen local\|lan` | Access mode; local by default, including `--yes` first run |
+| `--mirror official\|huawei\|auto` | Download source; official by default. `huawei` uses the Huawei Cloud Debian/PyPI mirror for this run only, without editing `/etc/apt` or Armbian sources; `auto` picks Huawei on China timezone / Chinese locale |
 | `--with-tui` / `--without-tui` | Install / skip optional TUI apps |
 | `--dry-run` | Print actions without changing the system |
 | `--prefix DIR` | Self-contained install root for testing; skips systemd registration |
 | `--http-port N` / `--https-port N` | Ports, default 8080 / 8443 |
 | `--uninstall` | Stop the service and remove program, venv and config (state kept) |
 
-Re-running is idempotent: saved access mode and ports are reused; pass `--listen` or ports explicitly to override them. `--with-tui` delegates to `scripts/install.py` and the distribution package manager, and never adds third-party binaries to the repository.
+Re-running is idempotent: saved access mode and ports are reused; pass `--listen` or ports explicitly to override them. `--with-tui` delegates to `scripts/install.py` and the distribution package manager, and never adds third-party binaries to the repository; with `--mirror huawei` the TUI step inherits the same temporary Huawei Cloud apt configuration, and running `python3 scripts/install.py --mirror huawei` standalone is supported too.
 
 ### Manual run
 
