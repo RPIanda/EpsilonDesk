@@ -7,12 +7,13 @@
   3. 缺失项按当前系统的包管理器安装，没有现成包名的给出官方获取方式。
 
 用法：
-  python3 scripts/install.py                  # 交互：先看清单，再问是否安装
+  python3 scripts/install.py                  # 交互：默认华为云镜像，先看清单，再问是否安装
   python3 scripts/install.py --with-tui       # 直接安装（仍会打印将执行的命令）
   python3 scripts/install.py --without-tui    # 只看状态与安装指引，不执行
   python3 scripts/install.py --dry-run        # 只打印将要执行的命令
   python3 scripts/install.py --yes            # 交互询问一律按“是”处理
-  python3 scripts/install.py --mirror huawei  # apt 临时走华为云镜像（不改 /etc/apt）
+  python3 scripts/install.py --mirror official  # 改用系统原有 apt 源
+  python3 scripts/install.py --mirror auto    # 按中国时区/中文环境自动选择
 """
 from __future__ import annotations
 
@@ -140,7 +141,7 @@ def _china_mirror_preferred() -> bool:
 
 
 class AptMirror:
-    """本次运行临时把 apt 指向华为云 Debian 镜像；不修改 /etc/apt 与 Armbian 源。"""
+    """本次运行临时把 apt 指向华为云 Debian 镜像（默认）；不修改 /etc/apt 与 Armbian 源。"""
 
     def __init__(self, requested: str) -> None:
         self.resolved = requested
@@ -355,10 +356,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="交互询问按“是”处理")
     parser.add_argument("--mirror", choices=("auto", "official", "huawei"),
                         default=None,
-                        help="apt 下载源：official（默认）/ huawei（华为云临时镜像）/ auto")
+                        help="apt 下载源：huawei（默认，华为云临时镜像）/ official（系统原有 apt 源）/ auto")
     args = parser.parse_args(argv)
 
-    mirror_mode = args.mirror or os.environ.get("EDESK_MIRROR") or "official"
+    mirror_mode = args.mirror or os.environ.get("EDESK_MIRROR") or "huawei"
     if mirror_mode not in ("auto", "official", "huawei"):
         parser.error(f"无效的镜像源 / invalid --mirror: {mirror_mode}")
 

@@ -2,17 +2,17 @@
 # eDesk 一键安装：装环境依赖，然后拉起桌面（serve + kiosk 窗）。
 #
 # 用法（在本机 Ubuntu/Debian 里跑，含 WSL）：
-#   bash scripts/install_wsl.sh            # 只装依赖 + 跑测试
+#   bash scripts/install_wsl.sh            # 只装依赖 + 跑测试（默认华为云 apt 镜像）
 #   bash scripts/install_wsl.sh --start    # 装完顺手起桌面
 #   bash scripts/install_wsl.sh --full     # 再加媒体解码 / WiFi / 防火墙依赖
-#   bash scripts/install_wsl.sh --mirror huawei  # apt 临时走华为云镜像（不改 /etc/apt）
+#   bash scripts/install_wsl.sh --mirror official  # 改用系统原有 apt 源（默认华为云）
 #
 # 纪律：不 pip 安装、不打包（项目无 build-system，跑源码树 PYTHONPATH=src）。
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
 
-START=0; FULL=0; MIRROR="${EDESK_MIRROR:-official}"
+START=0; FULL=0; MIRROR="${EDESK_MIRROR:-huawei}"
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --start) START=1 ;;

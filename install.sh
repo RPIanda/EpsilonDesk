@@ -8,16 +8,17 @@
 #   1. detect apt / pacman (and dnf / zypper) and the distro;
 #   2. require Python >= 3.12.1, installing it through the package manager
 #      when the distribution provides a suitable package;
-#   3. create an isolated venv and install aiohttp into it (optionally through
-#      the Huawei Cloud PyPI mirror);
+#   3. create an isolated venv and install aiohttp into it (through the Huawei
+#      Cloud PyPI mirror by default);
 #   4. copy this source tree to a stable install root (never a package build);
 #   5. optionally install the desktop TUI apps through scripts/install.py;
 #   6. write a per-user systemd unit (or a fallback launcher), start it and
 #      verify /api/v1/healthz before printing the access URL.
 #
-# 华为云镜像 / Huawei Cloud mirror (--mirror huawei): only this installer run
-# (and its children) gets a temporary APT_CONFIG + source list for Debian; the
-# system's /etc/apt configuration and the Armbian sources are left untouched.
+# 华为云镜像 / Huawei Cloud mirror (default; --mirror official opts out): only
+# this installer run (and its children) gets a temporary APT_CONFIG + source
+# list for Debian; the system's /etc/apt configuration and the Armbian sources
+# are left untouched.
 #
 # 纪律 / Discipline: no third-party binary or font is added by this script;
 # everything installed from the network is a normal package-manager or pip
@@ -55,7 +56,7 @@ SUDO=()
 APT_UPDATED=0
 SYSTEMD_OK=0
 LAN_IPS=""
-MIRROR_REQUESTED="${EDESK_MIRROR:-official}"
+MIRROR_REQUESTED="${EDESK_MIRROR:-huawei}"
 MIRROR=""
 PIP_INDEX_ARGS=()
 APT_TMP_DIR=""
@@ -110,11 +111,11 @@ EpsilonDesk installer / 一键安装器
       --listen MODE     local | lan
                         local: HTTP+HTTPS bind 127.0.0.1 (default, safest)
                         lan:   HTTPS 8443 binds 0.0.0.0; HTTP 8080 stays 127.0.0.1
-      --mirror MODE     official | huawei | auto（默认 official / default official）
-                        official: 系统原有 apt 源 + 官方 PyPI
+      --mirror MODE     official | huawei | auto（默认 huawei / default huawei）
                         huawei:   仅本次安装使用华为云 Debian 镜像（如 trixie、
                                   trixie-updates、trixie-security）与华为云 PyPI；
                                   临时 APT_CONFIG，不改 /etc/apt，不触碰 Armbian 源
+                        official: 系统原有 apt 源 + 官方 PyPI
                         auto:     中国时区或中文环境时选 huawei，否则 official
       --with-tui        Install missing TUI apps via scripts/install.py
       --without-tui     Do not install TUI apps (default; default in --yes)
@@ -129,7 +130,7 @@ EpsilonDesk installer / 一键安装器
 Examples / 示例:
   ./install.sh
   ./install.sh --yes --listen lan
-  ./install.sh --mirror huawei --yes --listen lan
+  ./install.sh --mirror official --yes --listen lan
   ./install.sh --yes --listen local --without-tui
   ./install.sh --dry-run --prefix /tmp/edesk-test
   ./install.sh --uninstall --yes
@@ -138,12 +139,16 @@ Notes / 说明:
   * Python >= 3.12.1 is required. If the distribution has a suitable package the
     installer uses the package manager; otherwise it prints the upgrade path and
     exits without touching the system.
-  * --mirror huawei 只为本次安装进程（及其子进程）生成临时 APT_CONFIG 与
+  * 默认 --mirror huawei：只为本次安装进程（及其子进程）生成临时 APT_CONFIG 与
     source list，退出（包括失败）时自动删除；系统原有 apt 源与 Armbian 源
-    （含 configng）保持原样。官方源仍是默认行为。EDESK_MIRROR 可设置默认值。
-  * Huawei Cloud mirror is opt-in and per-run; it never edits /etc/apt or the
-    Armbian apt sources, and `--mirror official` (the default) keeps everything
-    on the system's original apt sources and official PyPI.
+    （含 configng）保持原样。非 Debian/Armbian 或非 apt 系统保留系统原有 apt
+    源，PyPI 仍用华为云。`--mirror official` 可切回系统原有 apt 源与官方 PyPI。
+    EDESK_MIRROR 可覆盖默认值。
+  * Huawei Cloud is the default and per-run; it never edits /etc/apt or the
+    Armbian apt sources. On non-Debian/Armbian or non-apt systems the existing
+    apt sources are kept while PyPI still uses Huawei Cloud. `--mirror official`
+    opts back into the system's original apt sources and official PyPI.
+    EDESK_MIRROR overrides the default.
   * The panel has no login page. In lan mode anyone who can reach 8443 has
     administrator capabilities, including a real terminal. Use it only on a
     trusted network and allow the port through the firewall yourself.

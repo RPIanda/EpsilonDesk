@@ -40,11 +40,11 @@ The desktop can launch local TUI programs as windows, using the same terminal re
 These programs are not distributed with the repository; the desktop only invokes commands from the system `PATH` (`sparkplayer`, `lazygit`, `yazi` and so on). Add `--with-tui` to the one-command installer to install missing items through the distribution package manager, or run the bundled installer directly:
 
 ```bash
-./install.sh --with-tui                  # install the service and missing TUI apps
-./install.sh --with-tui --mirror huawei  # same, with apt on the temporary Huawei Cloud mirror
-python3 scripts/install.py               # interactive: inspect and install missing items
+./install.sh --with-tui                  # install the service and missing TUI apps (Huawei Cloud by default)
+./install.sh --with-tui --mirror official  # same, using the system's existing apt sources
+python3 scripts/install.py               # interactive: Huawei Cloud by default, inspect and install missing items
 python3 scripts/install.py --dry-run     # show the commands without running them
-python3 scripts/install.py --mirror huawei  # install TUI packages via the temporary Huawei Cloud apt mirror
+python3 scripts/install.py --mirror official  # install TUI packages from the system's existing apt sources
 python3 scripts/install.py --without-tui # status and manual instructions only
 ```
 
@@ -79,15 +79,16 @@ If an existing venv is missing pip (for example because `python3.13-venv` and th
 
 ### China mirror (Huawei Cloud)
 
-The default keeps the system's existing apt sources and official PyPI. On slow links to the Debian archive (for example single-board computers in mainland China), enable the Huawei Cloud mirror explicitly:
+The installer uses the Huawei Cloud mirror by default: `./install.sh` creates a temporary `APT_CONFIG` and source list for this installer run (and its child processes) only, pointing at the Huawei Cloud Debian mirror (`trixie`, `trixie-updates`, `trixie-security`, generated from the system's Debian codename); `pip install aiohttp` also uses the Huawei Cloud PyPI index. The system's `/etc/apt` configuration and Armbian sources (including configng) are left untouched and are not contacted during the mirrored install; temporary files are removed when the installer exits, whether it succeeds or fails.
 
 ```bash
-./install.sh --mirror huawei
+./install.sh                            # default: temporary Huawei Cloud Debian/PyPI mirror
+./install.sh --mirror official          # use the system's existing apt sources and official PyPI
 # non-interactive LAN install:
-./install.sh --mirror huawei --yes --listen lan
+./install.sh --yes --listen lan
 ```
 
-`--mirror huawei` creates a temporary `APT_CONFIG` and source list for this installer run (and its child processes) only, pointing at the Huawei Cloud Debian mirror (`trixie`, `trixie-updates`, `trixie-security`, generated from the system's Debian codename); `pip install aiohttp` also switches to the Huawei Cloud PyPI index. The system's `/etc/apt` configuration and Armbian sources (including configng) are left untouched and are not contacted during the mirrored install; temporary files are removed when the installer exits, whether it succeeds or fails. `--mirror auto` selects Huawei Cloud when the system timezone is a China timezone or the locale is `zh_CN`, otherwise official; omitting `--mirror` or passing `--mirror official` always uses the official sources. Mirror choice is per run and not saved; re-runs follow the command line or `EDESK_MIRROR`.
+`--mirror official` uses the system's existing apt sources and official PyPI; `--mirror auto` selects Huawei Cloud when the system timezone is a China timezone or the locale is `zh_CN`, otherwise official; `--mirror huawei` is the same as the default. On non-Debian/Armbian or non-apt systems the existing apt sources are kept (PyPI still uses Huawei Cloud). Mirror choice is per run and not saved; re-runs follow the command line or `EDESK_MIRROR`.
 
 The access mode defaults to **local**: HTTP 8080 and HTTPS 8443 both bind `127.0.0.1`. Enable LAN access explicitly:
 
@@ -103,14 +104,14 @@ Common options:
 | --- | --- |
 | `--yes` | Non-interactive; local on first run, no TUI apps |
 | `--listen local\|lan` | Access mode; local by default, including `--yes` first run |
-| `--mirror official\|huawei\|auto` | Download source; official by default. `huawei` uses the Huawei Cloud Debian/PyPI mirror for this run only, without editing `/etc/apt` or Armbian sources; `auto` picks Huawei on China timezone / Chinese locale |
+| `--mirror official\|huawei\|auto` | Download source; huawei by default (uses the temporary Huawei Cloud Debian/PyPI mirror for this run only, without editing `/etc/apt` or Armbian sources); `official` uses the system's existing apt sources and official PyPI; `auto` picks Huawei on China timezone / Chinese locale |
 | `--with-tui` / `--without-tui` | Install / skip optional TUI apps |
 | `--dry-run` | Print actions without changing the system |
 | `--prefix DIR` | Self-contained install root for testing; skips systemd registration |
 | `--http-port N` / `--https-port N` | Ports, default 8080 / 8443 |
 | `--uninstall` | Stop the service and remove program, venv and config (state kept) |
 
-Re-running is idempotent: saved access mode and ports are reused; pass `--listen` or ports explicitly to override them. `--with-tui` delegates to `scripts/install.py` and the distribution package manager, and never adds third-party binaries to the repository; with `--mirror huawei` the TUI step inherits the same temporary Huawei Cloud apt configuration, and running `python3 scripts/install.py --mirror huawei` standalone is supported too.
+Re-running is idempotent: saved access mode and ports are reused; pass `--listen` or ports explicitly to override them. `--with-tui` delegates to `scripts/install.py` and the distribution package manager, and never adds third-party binaries to the repository; with the default Huawei Cloud mirror the TUI step inherits the same temporary Huawei Cloud apt configuration, and running `python3 scripts/install.py` standalone is supported too (pass `--mirror official` to use the system's existing apt sources).
 
 ### Manual run
 

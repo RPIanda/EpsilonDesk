@@ -40,11 +40,11 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 这些程序不随仓库分发，桌面只调用系统 `PATH` 上的命令（`sparkplayer`、`lazygit`、`yazi` 等）。一键安装时加 `--with-tui` 即可按发行版安装缺失项；也可以单独运行安装引导：
 
 ```bash
-./install.sh --with-tui                  # 安装服务，并安装缺失的 TUI 应用
-./install.sh --with-tui --mirror huawei  # 同上，apt 走华为云临时镜像
-python3 scripts/install.py               # 交互：检查缺失项并询问是否安装
+./install.sh --with-tui                  # 安装服务，并安装缺失的 TUI 应用（默认华为云镜像）
+./install.sh --with-tui --mirror official  # 同上，改用系统原有 apt 源
+python3 scripts/install.py               # 交互：默认华为云镜像，检查缺失项并询问是否安装
 python3 scripts/install.py --dry-run     # 只看会执行哪些命令
-python3 scripts/install.py --mirror huawei  # TUI 依赖安装走华为云 apt 临时镜像
+python3 scripts/install.py --mirror official  # TUI 依赖安装改用系统原有 apt 源
 python3 scripts/install.py --without-tui # 只看状态与手动安装指引
 ```
 
@@ -79,15 +79,16 @@ python3 scripts/install.py --without-tui # 只看状态与手动安装指引
 
 ### 国内镜像源（华为云）
 
-默认使用系统原有 apt 源与官方 PyPI。国内网络（如黑豹 X2 等单板机）可显式启用华为云镜像：
+默认使用华为云镜像：`./install.sh` 只为本次安装进程（及其子进程）生成临时 `APT_CONFIG` 与 source list，指向华为云的 Debian 镜像（`trixie`、`trixie-updates`、`trixie-security`，随系统 Debian 代号生成）；`pip install aiohttp` 同时改用华为云 PyPI 源。系统原有 `/etc/apt` 配置与 Armbian 源（含 configng）保持原样、安装期间不访问，临时文件在安装结束或失败退出时自动删除。
 
 ```bash
-./install.sh --mirror huawei
+./install.sh                            # 默认华为云 Debian/PyPI 镜像
+./install.sh --mirror official          # 改用系统原有 apt 源与官方 PyPI
 # 非交互安装局域网模式：
-./install.sh --mirror huawei --yes --listen lan
+./install.sh --yes --listen lan
 ```
 
-`--mirror huawei` 只为本次安装进程（及其子进程）生成临时 `APT_CONFIG` 与 source list，指向华为云的 Debian 镜像（`trixie`、`trixie-updates`、`trixie-security`，随系统 Debian 代号生成）；`pip install aiohttp` 同时改用华为云 PyPI 源。系统原有 `/etc/apt` 配置与 Armbian 源（含 configng）保持原样、安装期间不访问，临时文件在安装结束或失败退出时自动删除。`--mirror auto` 在系统时区为中国时区或语言为 `zh_CN` 时自动选择华为云，否则用官方源；不传 `--mirror` 或传 `--mirror official` 始终走官方源。重复运行不会保存镜像选择，每次按命令行或 `EDESK_MIRROR` 决定。
+`--mirror official` 使用系统原有 apt 源与官方 PyPI；`--mirror auto` 在系统时区为中国时区或语言为 `zh_CN` 时自动选择华为云，否则用官方源；`--mirror huawei` 与默认行为相同。非 Debian/Armbian 或非 apt 系统会保留系统原有 apt 源（PyPI 仍使用华为云）。重复运行不会保存镜像选择，每次按命令行或 `EDESK_MIRROR` 决定。
 
 访问模式默认 **local**：HTTP 8080 和 HTTPS 8443 都只绑 `127.0.0.1`。需要局域网访问时显式开启：
 
@@ -103,14 +104,14 @@ lan 模式只把 HTTPS 8443 绑到 `0.0.0.0`，HTTP 8080 保持本机；安装�
 | --- | --- |
 | `--yes` | 非交互；首次默认 local，TUI 默认不装 |
 | `--listen local\|lan` | 访问模式；默认 local，`--yes` 首次也是 local |
-| `--mirror official\|huawei\|auto` | 下载源；默认 official。`huawei` 仅本次安装临时使用华为云 Debian/PyPI 镜像，不改 `/etc/apt` 与 Armbian 源；`auto` 按中国时区/中文环境自动选择 |
+| `--mirror official\|huawei\|auto` | 下载源；默认 huawei（仅本次安装临时使用华为云 Debian/PyPI 镜像，不改 `/etc/apt` 与 Armbian 源）；`official` 使用系统原有 apt 源与官方 PyPI；`auto` 按中国时区/中文环境自动选择 |
 | `--with-tui` / `--without-tui` | 安装 / 跳过可选 TUI 应用 |
 | `--dry-run` | 只打印动作，不改系统 |
 | `--prefix DIR` | 自包含安装根，便于测试；不注册 systemd |
 | `--http-port N` / `--https-port N` | 端口，默认 8080 / 8443 |
 | `--uninstall` | 停服并删除程序、venv、配置（保留状态目录） |
 
-重复运行是幂等的：已保存的访问模式与端口会沿用，显式传 `--listen` 或端口才覆盖。`--with-tui` 通过 `scripts/install.py` 调用系统包管理器，不把第三方二进制放进仓库；启用 `--mirror huawei` 时 TUI 依赖安装继承同一套临时华为云 apt 配置，单独运行 `python3 scripts/install.py --mirror huawei` 也支持。
+重复运行是幂等的：已保存的访问模式与端口会沿用，显式传 `--listen` 或端口才覆盖。`--with-tui` 通过 `scripts/install.py` 调用系统包管理器，不把第三方二进制放进仓库；默认华为云镜像下 TUI 依赖安装继承同一套临时华为云 apt 配置，单独运行 `python3 scripts/install.py` 也支持（可加 `--mirror official` 改用系统原有 apt 源）。
 
 ### 手动运行
 
