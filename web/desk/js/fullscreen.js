@@ -16,9 +16,7 @@
 
    手机横屏：网页不能随意锁方向；只有手机/非 kiosk 场景，在用户手势触发的全屏
    进入成功之后才尝试 screen.orientation.lock('landscape')，同步异常与 Promise
-   rejection 一律吞掉。锁定不可用/失败时，竖屏显示 #rotate-hint「请横屏使用」，
-   横屏隐藏；提示层 pointer-events:none，不拦触摸，也不旋转画布或变换触摸坐标。
-   桌面浏览器与 kiosk 不尝试锁方向，也不显示提示。
+   rejection 一律吞掉。桌面浏览器与 kiosk 不尝试锁方向。
    ========================================================================== */
 
 const GESTURE_EVENTS = ['click', 'keydown'];
@@ -53,17 +51,6 @@ function isHandheldDevice(win) {
   const sw = Number(win.screen?.width);
   const sh = Number(win.screen?.height);
   return sw > 0 && sh > 0 && Math.min(sw, sh) <= 900;
-}
-
-function isPortrait(win) {
-  try {
-    if (typeof win?.matchMedia === 'function') {
-      return win.matchMedia('(orientation: portrait)').matches === true;
-    }
-  } catch { /* 回退到视口尺寸 */ }
-  const w = Number(win?.innerWidth);
-  const h = Number(win?.innerHeight);
-  return w > 0 && h > 0 && h > w;
 }
 
 function tryLockLandscape(win) {
@@ -177,28 +164,4 @@ export function initDefaultFullscreen(win = window, doc = document) {
     if (ok) settle();
     else arm();
   });
-}
-
-/** 手机竖屏降级提示：仅手机/非 kiosk 监听视口方向；横屏或桌面/kiosk 保持隐藏。 */
-export function initMobileLandscape(win = window, doc = document) {
-  if (!win || !doc) return;
-  const hint = typeof doc.getElementById === 'function' ? doc.getElementById('rotate-hint') : null;
-  if (!hint || !isHandheldDevice(win)) {
-    if (hint) hint.hidden = true;
-    return;
-  }
-  function sync() {
-    hint.hidden = !isPortrait(win);
-  }
-  sync();
-  if (typeof win.addEventListener === 'function') {
-    win.addEventListener('resize', sync, { passive: true });
-    win.addEventListener('orientationchange', sync, { passive: true });
-  }
-  try {
-    const orientation = win.screen?.orientation;
-    if (orientation && typeof orientation.addEventListener === 'function') {
-      orientation.addEventListener('change', sync);
-    }
-  } catch { /* 没有 screen.orientation 事件的宿主只靠 resize/orientationchange */ }
 }

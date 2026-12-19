@@ -1,12 +1,12 @@
 // node tests/js/mobile_landscape.test.mjs
 // 手机横屏：仅用户手势触发的全屏成功之后才尝试 screen.orientation.lock('landscape')；
-// 自动全屏不锁；锁失败/API 缺失被吞掉；手机竖屏显示「请横屏」降级提示；
-// 桌面浏览器与 kiosk 不锁方向、不显示提示、不加监听。
+// 自动全屏不锁；锁失败/API 缺失被吞掉；桌面浏览器与 kiosk 不锁方向；
+// 竖屏不再显示任何提示（页面无 #rotate-hint DOM/CSS/JS 残留）。
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {
-  initDefaultFullscreen, initMobileLandscape, toggleBrowserFullscreen,
-} from '../../web/desk/js/fullscreen.js';
+import * as fullscreen from '../../web/desk/js/fullscreen.js';
+
+const { initDefaultFullscreen, toggleBrowserFullscreen } = fullscreen;
 
 const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -44,17 +44,13 @@ function makeEnv({
   hoverNone = coarse,
   touch = 0,
   screenSize = [1920, 1080],
-  portrait = false,
   orientation = 'ok',
 } = {}) {
   let index = 0;
-  const state = { portrait, coarse, hoverNone };
   const calls = { request: 0, lock: [], lockSawFullscreen: [] };
   const log = [];
   const winBag = listenerBag();
   const docBag = listenerBag();
-  const orientationBag = listenerBag();
-  const hint = { hidden: true };
   const doc = {
     fullscreenEnabled: true,
     fullscreenElement: null,
@@ -63,12 +59,8 @@ function makeEnv({
     addEventListener(type, fn) { docBag.add(type, fn); },
     removeEventListener(type, fn) { docBag.remove(type, fn); },
     dispatch(type, ev) { docBag.fire(type, ev); },
-    getElementById(id) { return id === 'rotate-hint' ? hint : null; },
   };
-  const orientationObj = {
-    addEventListener(type, fn) { orientationBag.add(type, fn); },
-    removeEventListener(type, fn) { orientationBag.remove(type, fn); },
-  };
+  const orientationObj = {};
   if (orientation !== 'missing' && orientation !== 'no-lock') {
     orientationObj.lock = (value) => {
       calls.lock.push(value);
@@ -87,16 +79,13 @@ function makeEnv({
       height: screenSize[1],
       ...(orientation === 'missing' ? {} : { orientation: orientationObj }),
     },
-    get innerWidth() { return state.portrait ? 390 : 844; },
-    get innerHeight() { return state.portrait ? 844 : 390; },
     addEventListener(type, fn) { winBag.add(type, fn); },
     removeEventListener(type, fn) { winBag.remove(type, fn); },
     dispatch(type, ev) { winBag.fire(type, ev); },
     matchMedia: (q) => ({
       matches: q === '(display-mode: fullscreen)' ? displayFullscreen
-        : q === '(orientation: portrait)' ? state.portrait
-        : q === '(pointer: coarse)' ? state.coarse
-        : q === '(hover: none)' ? state.hoverNone
+        : q === '(pointer: coarse)' ? coarse
+        : q === '(hover: none)' ? hoverNone
         : false,
     }),
   };
@@ -118,7 +107,7 @@ function makeEnv({
     doc.webkitFullscreenElement = null;
     return Promise.resolve();
   };
-  return { win, doc, hint, calls, log, state, winBag, docBag, orientationBag };
+  return { win, doc, calls, log, winBag };
 }
 
 const phoneOptions = (extra = {}) => ({
@@ -127,7 +116,6 @@ const phoneOptions = (extra = {}) => ({
   hoverNone: true,
   touch: 5,
   screenSize: [390, 844],
-  portrait: true,
   ...extra,
 });
 
@@ -207,29 +195,7 @@ for (const orientation of ['missing', 'no-lock']) {
   assert.deepEqual(env.calls.lock, []);
 }
 
-// ⑦ 手机竖屏显示「请横屏」，横屏隐藏，并跟随 resize/orientationchange/change
-{
-  const env = makeEnv(phoneOptions());
-  initMobileLandscape(env.win, env.doc);
-  assert.equal(env.hint.hidden, false, '手机竖屏应显示提示');
-  assert.ok(env.winBag.map.get('resize')?.size === 1);
-  assert.ok(env.winBag.map.get('orientationchange')?.size === 1);
-  assert.ok(env.orientationBag.map.get('change')?.size === 1);
-
-  env.state.portrait = false;
-  env.win.dispatch('resize', { type: 'resize' });
-  assert.equal(env.hint.hidden, true, '横屏应隐藏提示');
-
-  env.state.portrait = true;
-  env.win.dispatch('orientationchange', { type: 'orientationchange' });
-  assert.equal(env.hint.hidden, false);
-
-  env.state.portrait = false;
-  env.orientationBag.fire('change', { type: 'change' });
-  assert.equal(env.hint.hidden, true);
-}
-
-// ⑧ 无移动 UA 时的触控平板兜底：coarse + hover:none + 触控点 + 小屏短边
+// ⑦ 无移动 UA 时的触控平板兜底：coarse + hover:none + 触控点 + 小屏短边
 {
   const env = makeEnv({
     ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
@@ -237,11 +203,8 @@ for (const orientation of ['missing', 'no-lock']) {
     hoverNone: true,
     touch: 5,
     screenSize: [820, 1180],
-    portrait: true,
     plan: ['reject', 'resolve'],
   });
-  initMobileLandscape(env.win, env.doc);
-  assert.equal(env.hint.hidden, false);
   initDefaultFullscreen(env.win, env.doc);
   await tick();
   env.win.dispatch('click', clickEvent());
@@ -249,56 +212,47 @@ for (const orientation of ['missing', 'no-lock']) {
   assert.deepEqual(env.calls.lock, ['landscape']);
 }
 
-// ⑨ 桌面浏览器（即使窗口窄成竖屏）不锁方向、不显示提示、不加方向监听
+// ⑧ 桌面浏览器不锁方向，也不挂视口方向监听
 {
-  const env = makeEnv({
-    portrait: true,
-    plan: ['reject', 'resolve'],
-  });
-  assert.equal(env.hint.hidden, true);
-  initMobileLandscape(env.win, env.doc);
-  assert.equal(env.hint.hidden, true, '桌面浏览器不显示请横屏提示');
-  assert.equal(env.winBag.count(), 0, '桌面浏览器不加视口方向监听');
-  assert.equal(env.orientationBag.count(), 0);
+  const env = makeEnv({ plan: ['reject', 'resolve'] });
   initDefaultFullscreen(env.win, env.doc);
   await tick();
+  assert.equal(env.winBag.map.get('resize')?.size ?? 0, 0, '不监听 resize');
+  assert.equal(env.winBag.map.get('orientationchange')?.size ?? 0, 0, '不监听 orientationchange');
   env.win.dispatch('click', clickEvent());
   await tick();
   assert.equal(env.calls.request, 2);
   assert.deepEqual(env.calls.lock, [], '桌面浏览器不尝试锁定方向');
+  assert.equal(env.winBag.count(), 0, '手势请求完成后不留全局监听');
 }
 
-// ⑩ kiosk 模式（?kiosk=1）即使手机 UA 也完全不触发横屏逻辑
+// ⑨ kiosk 模式（?kiosk=1）即使手机 UA 也完全不触发横屏逻辑
 {
   const env = makeEnv(phoneOptions({ search: '?kiosk=1' }));
-  env.hint.hidden = false;
-  initMobileLandscape(env.win, env.doc);
-  assert.equal(env.hint.hidden, true, 'kiosk 强制隐藏提示');
-  assert.equal(env.winBag.count(), 0);
-  assert.equal(env.orientationBag.count(), 0);
   initDefaultFullscreen(env.win, env.doc);
   env.win.dispatch('click', clickEvent());
   await tick();
   assert.equal(env.calls.request, 0);
   assert.equal(await toggleBrowserFullscreen(env.doc, env.win), false);
   assert.deepEqual(env.calls.lock, []);
+  assert.equal(env.winBag.count(), 0);
 }
 
-// ⑪ 页面与接线契约
+// ⑩ 页面与接线契约：提示已彻底移除，全屏锁横屏仍保留
+assert.equal(fullscreen.initMobileLandscape, undefined, '不应再导出竖屏提示初始化');
 const mainJs = read('web/desk/js/main.js');
-assert.match(mainJs, /import \{[^}]*initMobileLandscape[^}]*\} from '\.\/fullscreen\.js'/,
-  'main.js 没有引入手机横屏初始化');
-assert.match(mainJs, /async function main\(\) \{\s*initDefaultFullscreen\(\);[^\n]*\n\s*initMobileLandscape\(\);/,
-  'main.js 启动时应同时初始化全屏与手机横屏降级');
+assert.match(mainJs, /import \{ initDefaultFullscreen \} from '\.\/fullscreen\.js'/,
+  'main.js 应只引入默认全屏模块');
+assert.doesNotMatch(mainJs, /initMobileLandscape|请横屏/, 'main.js 不应再有竖屏提示接线');
 const indexHtml = read('web/desk/index.html');
-assert.match(indexHtml, /id="rotate-hint"[^>]*hidden/, 'index.html 缺少默认隐藏的 #rotate-hint');
-assert.match(indexHtml, /请横屏使用/);
+assert.doesNotMatch(indexHtml, /rotate-hint|请横屏使用/, 'index.html 不应再有竖屏提示 DOM');
 const layoutCss = read('web/desk/css/layout.css');
-assert.match(layoutCss, /\.rotate-hint\s*\{[^}]*pointer-events:\s*none/s,
-  '请横屏提示层不能拦截触摸');
+assert.doesNotMatch(layoutCss, /rotate-hint/, 'layout.css 不应再有竖屏提示样式');
 assert.doesNotMatch(layoutCss, /transform:\s*rotate\(/, '不得用旋转画布方式伪造横屏');
 const fullscreenJs = read('web/desk/js/fullscreen.js');
+assert.doesNotMatch(fullscreenJs, /rotate-hint|initMobileLandscape|isPortrait/,
+  'fullscreen.js 不应残留竖屏提示死代码');
 assert.match(fullscreenJs, /orientation\.lock\('landscape'\)/,
   '全屏成功后应尝试 screen.orientation.lock(\'landscape\')');
 
-console.log('mobile_landscape: 手势全屏后锁横屏 / 失败降级提示 / 桌面与 kiosk 隔离 全部对上');
+console.log('mobile_landscape: 手势全屏后锁横屏 / 桌面与 kiosk 隔离 / 竖屏提示已移除 全部对上');
