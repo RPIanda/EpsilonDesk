@@ -801,16 +801,22 @@ export function createIsland() {
     if (!battery || battery.present === false) {
       batterySlot.dataset.state = 'on';
       batterySlot.title = '市电供电';
-      batterySlot.append(barOn ? barNf(nf.barBatteryIcon(battery)) : slotGlyph('isl-batt', 'zap', '⌁'),
-        h('span', {}, '市电'));
+      if (barOn) {
+        batterySlot.append(barNf(nf.barBatteryIcon(battery)));
+      } else {
+        batterySlot.append(slotGlyph('isl-batt', 'zap', '⌁'), h('span', {}, '市电'));
+      }
     } else {
       batterySlot.dataset.state = 'on';
       const pct = Math.round(battery.percent);
       batterySlot.title = battery.charging ? `充电中 ${pct}%` : `电池 ${pct}%`;
-      batterySlot.append(
-        barOn ? barNf(nf.barBatteryIcon(battery))
-          : slotGlyph('isl-batt', battery.charging ? 'battery-charging' : 'battery-medium', '▮'),
-        h('span', {}, `${pct}%`));
+      if (barOn) {
+        batterySlot.append(barNf(nf.barBatteryIcon(battery)));
+      } else {
+        batterySlot.append(
+          slotGlyph('isl-batt', battery.charging ? 'battery-charging' : 'battery-medium', '▮'),
+          h('span', {}, `${pct}%`));
+      }
     }
     foot.textContent = !battery || battery.present === false
       ? '供电：电源已连接'

@@ -40,7 +40,7 @@
 }
 /* JetBrainsMono Nerd Font 3.5.1（SIL OFL 1.1，授权原文 ../assets/fonts/
    JetBrainsMonoNerdFont-LICENSE.txt）：顶栏右侧三槽与网口面板用的线性字形。
-   子集只含 nerd-bar.js 列出的 24 个码位，随仓库内嵌、离线可显示。 */
+   子集只含 nerd-bar.js 列出的 23 个码位，随仓库内嵌、离线可显示。 */
 @font-face {
   font-family: "JetBrainsMono Nerd Font";
   src: url('../assets/fonts/jetbrains-mono-nerd-400.woff2') format('woff2');
@@ -1249,7 +1249,7 @@ html[data-view="app"] .island--bar .island__pill {
   width: min(384px, calc(100vw - 16px));
   box-sizing: border-box;
   padding: var(--sp-3);
-  background: var(--island-bar-bg);
+  background: color-mix(in srgb, var(--island-bar-bg) 88%, transparent);
   border: 1px solid rgba(230, 233, 240, 0.14);
   border-radius: 8px;
   box-shadow: var(--shadow-float);

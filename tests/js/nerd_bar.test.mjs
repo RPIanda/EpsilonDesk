@@ -11,20 +11,21 @@ const api = readFileSync(url('web/desk/js/api.js'), 'utf8');
 const route = readFileSync(url('src/edesk/api/routes/net.py'), 'utf8');
 const hex = (ch) => ch.codePointAt(0).toString(16).toUpperCase();
 
-/* ---- 1. 码位：系统资源 / 网络 / 电池 / 市电 ----------------------------- */
+/* ---- 1. 码位：系统资源 / 网络 / 电池 ------------------------------------ */
 assert.equal(hex(nf.NF_CHART_LINE), 'F012A', '系统资源槽必须是 md-chart_line U+F012A');
 assert.equal(hex(nf.NF_ETHERNET), 'F0200', '网口字形必须是 md-ethernet U+F0200');
 assert.equal(hex(nf.NF_ETHERNET_OFF), 'F0202', '受限/断开必须是 md-ethernet_cable_off U+F0202');
-assert.equal(hex(nf.NF_POWER_PLUG), 'F06A5', '无电池市电必须是 md-power_plug U+F06A5');
+assert.equal(hex(nf.NF_BATTERY_FALLBACK), 'F0079', '无电池设备回退必须是满电档 md-battery U+F0079');
 assert.equal(nf.BATTERY_DEFAULT_ICONS.length, 10);
 assert.equal(nf.BATTERY_CHARGING_ICONS.length, 10);
 assert.deepEqual(nf.BATTERY_DEFAULT_ICONS.map(hex),
   ['F007A', 'F007B', 'F007C', 'F007D', 'F007E', 'F007F', 'F0080', 'F0081', 'F0082', 'F0079']);
 assert.deepEqual(nf.BATTERY_CHARGING_ICONS.map(hex),
   ['F089C', 'F0086', 'F0087', 'F0088', 'F089D', 'F0089', 'F089E', 'F008A', 'F008B', 'F0085']);
-assert.equal(nf.NERD_FONT_CODEPOINTS.length, 24);
-assert.equal(new Set(nf.NERD_FONT_CODEPOINTS).size, 24, '子集码位不许重复');
-for (const ch of [nf.NF_CHART_LINE, nf.NF_ETHERNET, nf.NF_ETHERNET_OFF, nf.NF_POWER_PLUG,
+assert.equal(nf.NERD_FONT_CODEPOINTS.length, 23);
+assert.equal(new Set(nf.NERD_FONT_CODEPOINTS).size, 23, '子集码位不许重复');
+assert.ok(!nf.NERD_FONT_CODEPOINTS.includes(0xF06A5), '插头 U+F06A5 不再进入顶栏字体子集');
+for (const ch of [nf.NF_CHART_LINE, nf.NF_ETHERNET, nf.NF_ETHERNET_OFF, nf.NF_BATTERY_FALLBACK,
   ...nf.BATTERY_DEFAULT_ICONS, ...nf.BATTERY_CHARGING_ICONS]) {
   assert.ok(nf.NERD_FONT_CODEPOINTS.includes(ch.codePointAt(0)), `码位 U+${hex(ch)} 不在子集清单`);
 }
@@ -36,8 +37,8 @@ assert.equal(hex(nf.batteryIcon({ percent: 55, charging: false })), 'F007F');
 assert.equal(hex(nf.batteryIcon({ percent: 100, charging: false })), 'F0079');
 assert.equal(hex(nf.batteryIcon({ percent: 25, charging: true })), 'F0087');
 assert.equal(hex(nf.batteryIcon({ percent: 100, charging: true })), 'F0085');
-assert.equal(hex(nf.barBatteryIcon(null)), 'F06A5');
-assert.equal(hex(nf.barBatteryIcon({ present: false, percent: 0, charging: false })), 'F06A5');
+assert.equal(hex(nf.barBatteryIcon(null)), 'F0079');
+assert.equal(hex(nf.barBatteryIcon({ present: false, percent: 0, charging: false })), 'F0079');
 assert.equal(hex(nf.barNetworkIcon(true, 'full')), 'F0200');
 assert.equal(hex(nf.barNetworkIcon(false, 'none')), 'F0202');
 assert.equal(hex(nf.barNetworkIcon(true, 'portal')), 'F0202');
@@ -122,6 +123,8 @@ assert.match(css, /\.island--bar \.island__brand \.island__logo \{[\s\S]*?filter
   '顶栏 epsilon 标必须白色化且不改 SVG/favicon');
 assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?color: #fff;/);
 assert.match(css, /\.island--bar \.island__net \{/);
+assert.match(css, /\.island--bar \.island__net \{[\s\S]*?background: color-mix\(in srgb, var\(--island-bar-bg\) 88%, transparent\);/,
+  '网口面板背景要略透明');
 assert.match(css, /\.island__net-v\[data-state="urgent"\]/);
 
 /* ---- 6. island.js / api.js / 路由接线 ---------------------------------- */
@@ -129,6 +132,10 @@ assert.match(js, /import \* as nf from '\.\/nerd-bar\.js';/);
 assert.match(js, /nf\.NF_CHART_LINE/, '系统资源槽必须用 U+F012A');
 assert.match(js, /nf\.barNetworkIcon\(connected, connectivity\)/, '顶栏网络槽必须用 F0200/F0202');
 assert.match(js, /nf\.barBatteryIcon\(battery\)/, '顶栏电池槽必须用 Omarchy 档位字形');
+assert.match(js, /if \(barOn\) \{\s*batterySlot\.append\(barNf\(nf\.barBatteryIcon\(battery\)\)\);/,
+  '顶栏电源槽只显示电池字形');
+assert.doesNotMatch(js, /barOn \? barNf\(nf\.barBatteryIcon\(battery\)\)/,
+  '顶栏电源槽不许再附带市电或百分比文字');
 assert.match(js, /api\.netStatus\(\{ ping \}\)/, '网口面板数据必须走 /net/status');
 assert.match(js, /wifiSlot\.addEventListener\('click'[\s\S]*?if \(barOn\) \{[\s\S]*?setNet\(!netOpen\);/);
 assert.match(js, /\.island__net, \.island__slot\[data-slot="wifi"\]/, '点外面必须收网口面板');
