@@ -133,7 +133,15 @@ assert.match(css, /\.island--bar \.island__net \{[\s\S]*?background: color-mix\(
 assert.match(css, /\.island--bar \.island__net \{[\s\S]*?border-radius: 4px;/,
   '网口面板圆角收小到 4px');
 assert.match(css, /\.island__net-v\[data-state="urgent"\]/);
-assert.doesNotMatch(css, /\.island__slot-v|\.island__res\b/, '资源槽百分比与资源下拉样式必须整块撤除');
+const resBlock = css.match(/^\.island--bar \.island__res \{[^}]*\}/m);
+assert.ok(resBlock, '缺资源下拉面板样式块（顶栏资源槽点击恢复）');
+assert.match(resBlock[0], /background: color-mix\(in srgb, var\(--island-bar-bg\) 80%, transparent\);/,
+  '资源面板背景必须与网口面板同套 80% 透明底');
+assert.match(resBlock[0], /border-radius: 4px;/,
+  '资源面板圆角必须与网口面板同套 4px');
+assert.doesNotMatch(resBlock[0], /border-radius: 8px;|background: var\(--island-bar-bg\);/,
+  '资源面板不许带回旧的实底 + 8px 圆角');
+assert.match(css, /\.island--bar \.island__slot-v \{/, '资源槽百分比样式必须恢复');
 assert.match(css, /\.island__app\[data-focus="true"\] \{[\s\S]*?outline: 1px solid rgba\(230, 233, 240, 0\.42\);/,
   '应用排选中框改成淡浅灰');
 assert.doesNotMatch(css, /\.island__app\[data-focus="true"\] \{[\s\S]*?outline: 1px solid var\(--island-accent\);/,
@@ -161,9 +169,17 @@ assert.match(js, /import \* as nf from '\.\/nerd-bar\.js';/);
 assert.match(js, /nf\.NF_MONITOR/, '系统资源槽必须用 md-monitor U+F0379');
 assert.match(js, /barRight\.replaceChildren\(wifiSlot, sysmonSlot, batterySlot\)/,
   '顶栏右簇顺序必须是网口 → 显示器 → 电池');
-assert.doesNotMatch(js, /sysmonSlot\.addEventListener/, '资源槽只显示图标，不弹面板');
-assert.doesNotMatch(js, /resBox|setRes|renderResCard|renderSysmon|resOpen|island__slot-v|island__res/,
-  '资源槽下拉面板逻辑必须整块撤除');
+assert.match(js, /const sysmonSlot = h\('button\.island__slot'/, '资源槽必须是可点击按钮');
+assert.match(js, /sysmonSlot\.addEventListener\('click',[\s\S]*?setRes\(!resOpen\);/,
+  '资源槽点击必须切换资源下拉面板');
+assert.match(js, /const resBox = h\('div\.island__res\[hidden\]'/, '资源下拉面板 DOM 必须存在');
+assert.match(js, /renderSysmon/, '资源槽百分比渲染必须恢复');
+assert.match(js, /renderResCard/, '资源面板渲染必须恢复');
+assert.match(js, /formatBytes, formatUptime/, '资源面板必须复用 dom.js 的格式化');
+assert.match(js, /if \(resOpen\) \{ renderResCard\(\); setCal\(false\); setNet\(false\); \}/,
+  '资源面板必须与日历/网口面板互斥');
+assert.match(js, /\.island__res, \.island__slot\[data-slot="sysmon"\]/, '点外面必须收资源面板');
+assert.match(js, /if \(resOpen\) \{ ev\.stopPropagation\(\); setRes\(false\); \}/, 'Esc 必须收资源面板');
 assert.match(js, /nf\.barNetworkIcon\(connected, connectivity\)/, '顶栏网络槽必须用 F0200/F0202');
 assert.match(js, /nf\.barBatteryIcon\(battery\)/, '顶栏电池槽必须用 Omarchy 档位字形');
 assert.match(js, /if \(barOn\) \{\s*batterySlot\.append\(barNf\(nf\.barBatteryIcon\(battery\)\)\);/,

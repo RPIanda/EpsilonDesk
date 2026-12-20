@@ -36,7 +36,7 @@
 import * as api from './api.js';
 import * as conn from './conn.js';
 import { askConfirm } from './confirm.js';
-import { h, byId, stepped } from './dom.js';
+import { h, byId, stepped, formatBytes, formatUptime } from './dom.js';
 import { icon } from './icons.js';
 import { currentState } from './runtime.js';
 import { RuntimeState } from './liveness.js';
@@ -155,12 +155,26 @@ export function createIsland() {
     type: 'button', attrs: { 'aria-label': '时钟：点开日历', title: '点开日历' },
   });
   centerBox.appendChild(clockBtn);   // 钟挂中间区正中，全览菜单（island-launch.js）也挂这层、往下长
-  /* 顶栏「系统资源」只是一个静态显示器字形（2026-12-20 用户口径：点开的面板不要了），
-     不弹下拉、不显示百分比；metrics 帧仍喂给供电槽。 */
-  const sysmonSlot = h('span.island__slot', {
-    dataset: { slot: 'sysmon' },
+  /* 「系统资源」不是文件管理器（2026-11-28 用户更正）：吃 metrics 帧的 cpu/memory 真值，
+     点开出资源下拉卡片。没有 metrics 帧时槽上不出数字——屏上不写没有来源的读数。
+     2026-11-29 用户嫌卡片「鸡肋、没有高级感」，定的是：走势曲线画在**下拉面板里**
+     （槽上只留图标＋百分比，不画）。面板底部那颗「打开资源仪表」按钮 2026-12-04 已按
+     用户口令删净，所以这一族不再拉起任何外部程序；要看完整监视器就用应用排里的
+     Btop 那一枚（2026-12-05 晚由 wtfutil 换成 btop，见 desktop.js 登记面）。
+     2026-12-20 用户报「系统资源管理器右上角的那个打不开来」：01bb8b5 误把本槽的点击与
+     下拉面板删成静态字形，这里恢复；图标保留 01bb8b5 的显示器 NF_MONITOR。 */
+  const SPARK_W = 200, SPARK_H = 22;   // 面板行宽里的走势幅面（60 帧铺满 200px，约 3.4px 一帧）
+  const sparkOf = (n) => {
+    const box = h('span.island__res-spark', { attrs: { 'aria-hidden': 'true' } });
+    box.innerHTML = `<svg width="${n}" height="${SPARK_H}" viewBox="0 0 ${n} ${SPARK_H}" preserveAspectRatio="none"><polyline fill="none" points=""/></svg>`;
+    return [box, box.querySelector('polyline')];
+  };
+  const sysmonSlot = h('button.island__slot', {
+    type: 'button', dataset: { slot: 'sysmon' },
     attrs: { 'aria-label': '系统资源', title: '系统资源' },
-  }, h('span.island__nf', { attrs: { 'aria-hidden': 'true' } }, nf.NF_MONITOR));
+  }, h('span.island__nf', { attrs: { 'aria-hidden': 'true' } }, nf.NF_MONITOR),
+  h('span.island__slot-v'));
+  const resBox = h('div.island__res[hidden]', { role: 'dialog', 'aria-label': '系统资源' });
   const barRight = h('span.island__right', {}, sysmonSlot);
   const calBox = h('div.island__cal[hidden]', { role: 'dialog', 'aria-label': '日历' });
   const netBox = h('div.island__net[hidden]', { role: 'dialog', 'aria-label': '网络' });
@@ -219,7 +233,7 @@ export function createIsland() {
     h('span'), h('div.island__lockout-bar', {}, h('i')));
 
   const island = h('div.island', { dataset: { open: 'false', media: 'off' } },
-    pill, calBox, netBox, panel, lockoutBar);
+    pill, calBox, resBox, netBox, panel, lockoutBar);
   root.replaceChildren(island);
 
   /* ---- 状态 ---- */
@@ -242,6 +256,12 @@ export function createIsland() {
   let overviewOpener = null;  // 鸟瞰一级直达：岛上那颗钮点击 → 开关鸟瞰（desktop.js 注入）
   let brandAction = null;     // 岛标点击 → 全览（desktop.js 注入；没注入时岛标只是本项目标，不吞点击）
   let powerMenuOpener = null; // ⏻ 改开壳层 W-8 .menu（desktop.js 注入；登录页/开屏没注入＝仍开岛自带面板）
+  let metrics = null;         // 最近一帧 metrics（顶栏「系统资源」槽与下拉卡片的唯一真值源）
+  /* 走势曲线的样本池：metrics 帧 1Hz 推一帧，攒最近 60 帧＝一分钟窗口。两条序列各自
+     攒，缺哪条就不画哪条（屏上不画没有来源的曲线）。 */
+  const TREND_N = 60;
+  const trend = { cpu: [], memory: [] };
+  let resOpen = false;        // 顶栏资源下拉是否开着
   let calOpen = false;        // 顶栏时钟点开的日历下拉
   let netOpen = false;        // 顶栏网络槽点开的网口面板
   let netStatus = null;       // /net/status.status 最近一份真值（null＝未知/能力缺失）
@@ -312,7 +332,7 @@ export function createIsland() {
 
   function setCal(on) {
     calOpen = Boolean(on);
-    if (calOpen) { renderCalendar(); setNet(false); }   // 下拉不同时开（点一个即换）
+    if (calOpen) { renderCalendar(); setRes(false); setNet(false); }   // 下拉不同时开（点一个即换）
     calBox.hidden = !calOpen;
     clockBtn.dataset.open = calOpen ? 'true' : 'false';
   }
@@ -401,6 +421,7 @@ export function createIsland() {
       centerBox.dataset.mode = 'idle';
       clearInterval(barClockTimer); barClockTimer = null;
       setCal(false);
+      setRes(false);
       setNet(false);
       powerWrap.appendChild(actionsBox);
       pill.insertBefore(wifiSlot, centerBox);
@@ -410,6 +431,91 @@ export function createIsland() {
        不然留着上一形态的图标（用户两轮点名「不要用那个图标了，要像素的」）。 */
     renderWifi();
     renderBattery();
+    renderSysmon();
+  }
+
+  /** 顶栏右侧「系统资源」槽（2026-11-28 用户更正：是系统资源，不是文件管理器）。 */
+  function renderSysmon() {
+    const v = sysmonSlot.querySelector('.island__slot-v');
+    const pct = metrics && metrics.cpu ? metrics.cpu.usage_percent : null;
+    sysmonSlot.dataset.state = pct === null ? 'unknown' : 'on';
+    if (v) v.textContent = pct === null ? '' : `${Math.round(pct)}%`;
+    sysmonSlot.title = pct === null ? '系统资源：暂无数据' : `CPU ${Math.round(pct)}%`;
+    if (resOpen) renderResCard();
+  }
+
+  /* 资源下拉卡片：只列后端这一帧真给了的项（metrics.provided 是能力清单），
+     没给的不猜、也不留空行。 */
+  function renderResCard() {
+    const rows = [];
+    const m = metrics;
+    const has = (k) => m && (m.provided || []).includes(k);
+    if (has('cpu') && m.cpu) {
+      rows.push(resRow('CPU', `${m.cpu.usage_percent.toFixed(0)}%`,
+        `${m.cpu.core_count} 核 · load ${m.cpu.load_average_1m.toFixed(2)}`, m.cpu.usage_percent, 'cpu'));
+    }
+    if (has('memory') && m.memory) {
+      // 辅行报「可用」：那正是 `free -h` 的 available 列，百分比 =（总 − 可用）/ 总，
+      // 屏上的数能用一条命令对上一遍（2026-12-04 用户点名「内存不真实」）。
+      rows.push(resRow('内存', `${m.memory.percent.toFixed(0)}%`,
+        `可用 ${formatBytes(m.memory.available_bytes)} · 共 ${formatBytes(m.memory.total_bytes)}`,
+        m.memory.percent, 'memory'));
+    }
+    if (has('swap') && m.swap && m.swap.total_bytes > 0) {
+      rows.push(resRow('Swap', `${m.swap.percent.toFixed(0)}%`,
+        formatBytes(m.swap.used_bytes), m.swap.percent));
+    }
+    if (has('disk') && m.disks && m.disks.length) {
+      const d = m.disks.find((x) => x.mount_point === '/') || m.disks[0];
+      // 进位而不是四舍五入：`df -h` 的 Use% 就是这么算的，0.5% 报 0% 会被读成「没在测」。
+      rows.push(resRow(`磁盘 ${d.mount_point}`, `${Math.ceil(d.percent)}%`,
+        `余 ${formatBytes(d.available_bytes)}`, d.percent));
+    }
+    if (has('thermal') && m.thermals && m.thermals.length) {
+      const t = m.thermals.reduce((a, b) => (b.temperature_celsius > a.temperature_celsius ? b : a));
+      rows.push(resRow(`温度 ${t.label}`, `${t.temperature_celsius.toFixed(0)}°C`, '',
+        Math.min(100, t.temperature_celsius)));
+    }
+    if (has('uptime') && m.uptime_seconds) {
+      rows.push(resRow('已运行', formatUptime(m.uptime_seconds), '', null));
+    }
+    resBox.replaceChildren(
+      h('h3.island__res-title', {}, '系统资源'),
+      ...(rows.length ? rows : [h('p.island__res-empty', {}, '暂无数据（后端未上报 metrics）')]),
+    );
+  }
+
+  function resRow(label, value, extra, pct, trendKey) {
+    const state = pct === null ? 'flat' : pct >= 85 ? 'danger' : pct >= 70 ? 'warn' : 'ok';
+    const kids = [
+      h('span.island__res-k', {}, label),
+      h('span.island__res-v', {}, value),
+      h('span.island__res-x', {}, extra || ''),
+    ];
+    const samples = trendKey ? trend[trendKey] : null;
+    if (samples && samples.length > 1) {
+      /* 攒到走势就画 60 秒折线（右边＝刚刚这一帧），取代那条只表示当前值的粗细条；
+         样本还没攒够（刚连上/刚进 ACTIVE）时退回那条平条，不留一条空白曲线骗人。 */
+      const [box, line] = sparkOf(SPARK_W);
+      const step = SPARK_W / (TREND_N - 1);
+      const left = TREND_N - samples.length;
+      line.setAttribute('points', samples.map((v, i) =>
+        `${((left + i) * step).toFixed(1)},${(SPARK_H - 2 - (v / 100) * (SPARK_H - 4)).toFixed(1)}`).join(' '));
+      kids.push(box);
+    } else if (pct !== null) {
+      kids.push(h('i.island__res-bar', {
+        dataset: { state },
+        style: { width: `${Math.max(0, Math.min(100, pct)).toFixed(0)}%` },
+      }));
+    }
+    return h('div.island__res-row', { dataset: { state } }, ...kids);
+  }
+
+  function setRes(on) {
+    resOpen = Boolean(on);
+    if (resOpen) { renderResCard(); setCal(false); setNet(false); }   // 下拉不同时开（点一个即换）
+    resBox.hidden = !resOpen;
+    sysmonSlot.dataset.open = resOpen ? 'true' : 'false';
   }
 
   /* ---- 网口面板（Omarchy Ethernet 面板同款字段/文案，数据只认真实 /net/status） ---- */
@@ -500,7 +606,7 @@ export function createIsland() {
     const wasOpen = netOpen;
     on = Boolean(on) && barOn;
     if (on === netOpen) return;
-    if (on) { setCal(false); }
+    if (on) { setCal(false); setRes(false); }
     netOpen = on;
     netPollGen += 1;
     if (on) {
@@ -546,16 +652,22 @@ export function createIsland() {
     ev.stopPropagation();
     setCal(!calOpen);
   });
+  sysmonSlot.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    setRes(!resOpen);
+  });
   /* 点下拉外面 / 按 Esc 都收（触屏优先：不能只绑 hover 或只绑键盘） */
   document.addEventListener('pointerdown', (ev) => {
-    if (!calOpen && !netOpen) return;
+    if (!calOpen && !resOpen && !netOpen) return;
     const inside = (sel) => Boolean(ev.target.closest && ev.target.closest(sel));
     if (calOpen && !inside('.island__cal, .island__clock')) setCal(false);
+    if (resOpen && !inside('.island__res, .island__slot[data-slot="sysmon"]')) setRes(false);
     if (netOpen && !inside('.island__net, .island__slot[data-slot="wifi"]')) setNet(false);
   }, true);
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (calOpen) { ev.stopPropagation(); setCal(false); }
+    if (resOpen) { ev.stopPropagation(); setRes(false); }
     if (netOpen) { ev.stopPropagation(); setNet(false); }
   }, true);
 
@@ -1290,7 +1402,18 @@ export function createIsland() {
     if (!m) return;
     hasMetrics = true;
     battery = m.battery || null;
+    metrics = m;
+    /* 攒走势：后端这一帧真给了才进池（provided 是能力清单，没给的不补 0，
+       否则曲线左半段是一条假平的零线）。 */
+    const gave = (k) => (m.provided || []).includes(k);
+    for (const [key, value] of [['cpu', gave('cpu') && m.cpu ? m.cpu.usage_percent : null],
+                                ['memory', gave('memory') && m.memory ? m.memory.percent : null]]) {
+      if (value === null) continue;
+      trend[key].push(Math.max(0, Math.min(100, value)));
+      if (trend[key].length > TREND_N) trend[key].shift();
+    }
     renderBattery();
+    renderSysmon();
   });
   conn.on('goodbye', markGoodbye);
   const helloUnsub = conn.onState(() => {
