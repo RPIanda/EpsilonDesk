@@ -123,8 +123,10 @@ assert.match(css, /@font-face\s*\{\s*font-family: "JetBrainsMono Nerd Font";\s*s
 assert.match(css, /\.island--bar \.island__brand \.island__logo \{[\s\S]*?filter: brightness\(0\) invert\(1\);/,
   '顶栏 epsilon 标必须白色化且不改 SVG/favicon');
 assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?color: #fff;/);
-assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?font-size: 14px;/,
-  '顶栏 Nerd 字形收小一档，笔画更细且仍清晰');
+assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?font-size: var\(--bar-ico\);/,
+  '顶栏 Nerd 字形必须用统一口径 --bar-ico（16px），不许靠缩字号变细');
+assert.doesNotMatch(css, /\.island--bar \.island__nf \{[\s\S]*?font-size: 14px;/,
+  '顶栏 Nerd 字形不许再缩成 14px');
 assert.match(css, /\.island--bar \.island__net \{/);
 assert.match(css, /\.island--bar \.island__net \{[\s\S]*?background: color-mix\(in srgb, var\(--island-bar-bg\) 80%, transparent\);/,
   '网口面板背景要比 88% 再透一点');
@@ -136,6 +138,14 @@ assert.match(css, /\.island__app\[data-focus="true"\] \{[\s\S]*?outline: 1px sol
   '应用排选中框改成淡浅灰');
 assert.doesNotMatch(css, /\.island__app\[data-focus="true"\] \{[\s\S]*?outline: 1px solid var\(--island-accent\);/,
   '应用排选中框不许再用亮白 accent');
+const focusBlock = css.match(/^\.island__app\[data-focus="true"\] \{[^}]*\}/m);
+assert.ok(focusBlock, '缺 .island__app[data-focus="true"] 样式块');
+assert.match(focusBlock[0], /outline-offset: -1px;/,
+  '选中框必须内收 1px（inset），完整包裹 16px 字形且不越出 20px 条');
+assert.doesNotMatch(focusBlock[0], /transform:/,
+  '选中态不许上浮/放大（会把框顶出条外，四边留白不均）');
+assert.doesNotMatch(css, /\.island__app:hover \{ transform:/,
+  '应用排悬停不许再上浮/放大（会挤动相邻项/溢出）');
 const ring = css.match(/@keyframes lch-ring \{[\s\S]*?\n\}/);
 assert.ok(ring, '缺 lch-ring 悬停动画');
 assert.match(ring[0], /0%, 100% \{ outline-color: rgba\(230, 233, 240, 0\.42\); \}/,

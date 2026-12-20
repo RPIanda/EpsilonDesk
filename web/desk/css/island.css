@@ -1057,15 +1057,16 @@ html[data-view="app"] .island--bar .island__pill {
      形状与原五档蓝 SVG/favicon 保持原样。 */
   filter: brightness(0) invert(1);
 }
-/* 顶栏右侧三槽的白色线性字形：槽位方档仍走 --bar-ico 保对齐，字形收小一档
-   （2026-12-20 用户「白色图标太粗，调细一点」：14px 下笔画明显更细，仍清晰）。 */
+/* 顶栏右侧三槽的白色线性字形：槽位方档仍走 --bar-ico 保对齐。
+   2026-12-20 用户「不是这样变细」：缩字号不是变细，字形恢复统一口径 --bar-ico
+   （16px），字体/字重不变（仍 400），笔画观感沿用原字号。 */
 .island--bar .island__nf {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: var(--bar-ico);
   height: var(--bar-ico);
-  font-size: 14px;
+  font-size: var(--bar-ico);
   line-height: 1;
   color: #fff;
 }
@@ -1324,20 +1325,20 @@ html[data-view="app"] .island--bar .island__pill {
 .island--bar .island__launch[data-mode="dock"] .island__app svg { width: var(--bar-ico); height: var(--bar-ico); image-rendering: pixelated; }
 .island__appabbr { font: var(--fw-semibold) 10px/1 var(--font-mono); }
 /* 第九章②「选中那枚用名称文字替掉图标」连同样式一起撤了（见上面 .island__lq 那段
-   注释）：focus 只剩描边＋上浮，岛上永远只有图标。 */
-/* 第五章④：悬停上浮 1px + 放大 1.08 + 描边闪一次；焦点描边与泛光同色。
-   2026-12-20 用户口径：选中框的亮白描边太抢眼，换成更淡柔和的浅灰色，hover
-   动画同色系（不闪回亮白），框保留。 */
+   注释）：focus 只剩描边，岛上永远只有图标。 */
+/* 第五章④：焦点/悬停描边闪一次。
+   2026-12-20 用户口径：条只有 20px 高、贴屏幕顶边，原版 translateY(-1px)+scale(1.08)
+   加 outline-offset:1px 会把框顶出条外（顶被视口裁、底被 .island__zone 的 overflow:hidden
+   裁），框没包住图标。改回不外扩的 inset 描边：20px 槽位里 16px 字形居中，外圈 1px
+   线＋内侧 1px 留白，四边等宽、整圈不出槽位，也不挤动相邻项。 */
 .island__app[data-focus="true"] {
-  transform: translateY(-1px) scale(1.08);
   outline: 1px solid rgba(230, 233, 240, 0.42);
-  outline-offset: 1px;
+  outline-offset: -1px;
   border-radius: 3px;
 }
 @media (hover: hover) {
-  .island__app:hover { transform: translateY(-1px) scale(1.08); }
-  /* 挂上 .island__launch 前缀压过下面按档位写的 animation-name（tier 规则同为
-     .island__launch[...] .island__app），否则 hover 描边环会被入场动画名盖掉。 */
+  /* 悬停只走描边环（pointerenter 已把 data-focus 指到这一枚），不再上浮/放大；
+     上浮放大既会把框顶出 20px 条外，也会和相邻槽位视觉重叠。 */
   .island__launch .island__app[data-focus="true"]:hover { animation: lch-ring 240ms var(--ease-out) 1; }
 }
 @keyframes lch-ring {
