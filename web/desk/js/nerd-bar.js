@@ -3,7 +3,7 @@
 
    字形全部来自 JetBrainsMono Nerd Font 3.5.1（OFL 1.1，仓库子集见
    assets/fonts/jetbrains-mono-nerd-400.woff2 与同目录 LICENSE）。码位与
-   Omarchy 上游对齐：系统资源 md-chart_line、网口 md-ethernet(-cable_off)、
+   Omarchy 上游对齐：显示器 md-monitor、网口 md-ethernet(-cable_off)、
    电池档位/充电；无电池设备固定用满电档电池字形，不再显示插头/市电。
 
    下面这组纯函数逐条对应 Omarchy shell/plugins/panels/network/Model.js 与
@@ -11,7 +11,7 @@
    ========================================================================== */
 
 /* ---- Nerd Font 码位 ------------------------------------------------------ */
-export const NF_CHART_LINE = '\u{F012A}';       // md-chart_line：系统资源
+export const NF_MONITOR = '\u{F0379}';          // md-monitor：系统资源槽
 export const NF_ETHERNET = '\u{F0200}';         // md-ethernet：网口已连接
 export const NF_ETHERNET_OFF = '\u{F0202}';     // md-ethernet_cable_off：受限/断开
 
@@ -31,7 +31,7 @@ export const NF_BATTERY_FALLBACK = BATTERY_DEFAULT_ICONS[9];  // F0079 满电档
 export const NERD_FONT_CODEPOINTS = [
   0xF0079, 0xF007A, 0xF007B, 0xF007C, 0xF007D, 0xF007E, 0xF007F, 0xF0080,
   0xF0081, 0xF0082, 0xF0085, 0xF0086, 0xF0087, 0xF0088, 0xF0089, 0xF008A,
-  0xF008B, 0xF012A, 0xF0200, 0xF0202, 0xF089C, 0xF089D, 0xF089E,
+  0xF008B, 0xF0200, 0xF0202, 0xF0379, 0xF089C, 0xF089D, 0xF089E,
 ];
 
 /* ---- 顶栏电池 / 网络图标 -------------------------------------------------- */

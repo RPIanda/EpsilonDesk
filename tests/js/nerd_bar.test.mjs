@@ -11,8 +11,8 @@ const api = readFileSync(url('web/desk/js/api.js'), 'utf8');
 const route = readFileSync(url('src/edesk/api/routes/net.py'), 'utf8');
 const hex = (ch) => ch.codePointAt(0).toString(16).toUpperCase();
 
-/* ---- 1. 码位：系统资源 / 网络 / 电池 ------------------------------------ */
-assert.equal(hex(nf.NF_CHART_LINE), 'F012A', '系统资源槽必须是 md-chart_line U+F012A');
+/* ---- 1. 码位：系统资源（显示器）/ 网络 / 电池 --------------------------- */
+assert.equal(hex(nf.NF_MONITOR), 'F0379', '系统资源槽必须是 md-monitor U+F0379');
 assert.equal(hex(nf.NF_ETHERNET), 'F0200', '网口字形必须是 md-ethernet U+F0200');
 assert.equal(hex(nf.NF_ETHERNET_OFF), 'F0202', '受限/断开必须是 md-ethernet_cable_off U+F0202');
 assert.equal(hex(nf.NF_BATTERY_FALLBACK), 'F0079', '无电池设备回退必须是满电档 md-battery U+F0079');
@@ -24,8 +24,9 @@ assert.deepEqual(nf.BATTERY_CHARGING_ICONS.map(hex),
   ['F089C', 'F0086', 'F0087', 'F0088', 'F089D', 'F0089', 'F089E', 'F008A', 'F008B', 'F0085']);
 assert.equal(nf.NERD_FONT_CODEPOINTS.length, 23);
 assert.equal(new Set(nf.NERD_FONT_CODEPOINTS).size, 23, '子集码位不许重复');
+assert.ok(!nf.NERD_FONT_CODEPOINTS.includes(0xF012A), '旧折线图 U+F012A 不再进入顶栏字体子集');
 assert.ok(!nf.NERD_FONT_CODEPOINTS.includes(0xF06A5), '插头 U+F06A5 不再进入顶栏字体子集');
-for (const ch of [nf.NF_CHART_LINE, nf.NF_ETHERNET, nf.NF_ETHERNET_OFF, nf.NF_BATTERY_FALLBACK,
+for (const ch of [nf.NF_MONITOR, nf.NF_ETHERNET, nf.NF_ETHERNET_OFF, nf.NF_BATTERY_FALLBACK,
   ...nf.BATTERY_DEFAULT_ICONS, ...nf.BATTERY_CHARGING_ICONS]) {
   assert.ok(nf.NERD_FONT_CODEPOINTS.includes(ch.codePointAt(0)), `码位 U+${hex(ch)} 不在子集清单`);
 }
@@ -122,14 +123,37 @@ assert.match(css, /@font-face\s*\{\s*font-family: "JetBrainsMono Nerd Font";\s*s
 assert.match(css, /\.island--bar \.island__brand \.island__logo \{[\s\S]*?filter: brightness\(0\) invert\(1\);/,
   '顶栏 epsilon 标必须白色化且不改 SVG/favicon');
 assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?color: #fff;/);
+assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?font-size: 14px;/,
+  '顶栏 Nerd 字形收小一档，笔画更细且仍清晰');
 assert.match(css, /\.island--bar \.island__net \{/);
-assert.match(css, /\.island--bar \.island__net \{[\s\S]*?background: color-mix\(in srgb, var\(--island-bar-bg\) 88%, transparent\);/,
-  '网口面板背景要略透明');
+assert.match(css, /\.island--bar \.island__net \{[\s\S]*?background: color-mix\(in srgb, var\(--island-bar-bg\) 80%, transparent\);/,
+  '网口面板背景要比 88% 再透一点');
+assert.match(css, /\.island--bar \.island__net \{[\s\S]*?border-radius: 4px;/,
+  '网口面板圆角收小到 4px');
 assert.match(css, /\.island__net-v\[data-state="urgent"\]/);
+assert.doesNotMatch(css, /\.island__slot-v|\.island__res\b/, '资源槽百分比与资源下拉样式必须整块撤除');
+assert.match(css, /\.island__app\[data-focus="true"\] \{[\s\S]*?outline: 1px solid rgba\(230, 233, 240, 0\.42\);/,
+  '应用排选中框改成淡浅灰');
+assert.doesNotMatch(css, /\.island__app\[data-focus="true"\] \{[\s\S]*?outline: 1px solid var\(--island-accent\);/,
+  '应用排选中框不许再用亮白 accent');
+const ring = css.match(/@keyframes lch-ring \{[\s\S]*?\n\}/);
+assert.ok(ring, '缺 lch-ring 悬停动画');
+assert.match(ring[0], /0%, 100% \{ outline-color: rgba\(230, 233, 240, 0\.42\); \}/,
+  'lch-ring 起止必须与选中框同一淡浅灰');
+assert.match(ring[0], /45% \{ outline-color: rgba\(230, 233, 240, 0\.18\); \}/,
+  'lch-ring 中段用同色系更淡');
+assert.doesNotMatch(ring[0], /--island-accent|#fff/i, 'lch-ring 不许闪回亮白');
+assert.match(css, /\.island__launch \.island__app\[data-focus="true"\]:hover \{ animation: lch-ring 240ms var\(--ease-out\) 1; \}/,
+  '悬停描边环选择器要压过档位入场动画名');
 
 /* ---- 6. island.js / api.js / 路由接线 ---------------------------------- */
 assert.match(js, /import \* as nf from '\.\/nerd-bar\.js';/);
-assert.match(js, /nf\.NF_CHART_LINE/, '系统资源槽必须用 U+F012A');
+assert.match(js, /nf\.NF_MONITOR/, '系统资源槽必须用 md-monitor U+F0379');
+assert.match(js, /barRight\.replaceChildren\(wifiSlot, sysmonSlot, batterySlot\)/,
+  '顶栏右簇顺序必须是网口 → 显示器 → 电池');
+assert.doesNotMatch(js, /sysmonSlot\.addEventListener/, '资源槽只显示图标，不弹面板');
+assert.doesNotMatch(js, /resBox|setRes|renderResCard|renderSysmon|resOpen|island__slot-v|island__res/,
+  '资源槽下拉面板逻辑必须整块撤除');
 assert.match(js, /nf\.barNetworkIcon\(connected, connectivity\)/, '顶栏网络槽必须用 F0200/F0202');
 assert.match(js, /nf\.barBatteryIcon\(battery\)/, '顶栏电池槽必须用 Omarchy 档位字形');
 assert.match(js, /if \(barOn\) \{\s*batterySlot\.append\(barNf\(nf\.barBatteryIcon\(battery\)\)\);/,
