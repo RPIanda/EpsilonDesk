@@ -6,6 +6,25 @@ EpsilonDesk (short form **eDesk**; code, configuration and commands use `edesk`)
 
 It targets headless Linux servers, low-memory single-board computers and handhelds, and works well as a local Homelab console. It also runs natively on Windows for development and debugging. The frontend needs no npm, bundler or CDN; the backend uses only the Python standard library and one HTTP/WebSocket library.
 
+## Screenshots
+
+EpsilonDesk with the pixel starfield wallpaper:
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/01-system-resources.png" width="400" alt="System resources"><br><sub><b>System resources</b></sub></td>
+    <td align="center"><img src="docs/images/02-ethernet.png" width="400" alt="Ethernet"><br><sub><b>Ethernet</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/03-rig-radio.png" width="400" alt="rig radio"><br><sub><b>rig radio</b></sub></td>
+    <td align="center"><img src="docs/images/04-btop.png" width="400" alt="btop"><br><sub><b>btop</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/05-pnana.png" width="400" alt="Pnana"><br><sub><b>Pnana</b></sub></td>
+    <td align="center"><img src="docs/images/06-terminal.png" width="400" alt="Terminal"><br><sub><b>Terminal</b></sub></td>
+  </tr>
+</table>
+
 ## Capabilities
 
 ### Web desktop

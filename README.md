@@ -6,6 +6,25 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 
 它面向无头 Linux 服务器、低内存单板机与掌机，也适合作为 Homelab 的本地控制台；在 Windows 上可直接运行，便于开发与调试。整套前端不依赖 npm、打包器或 CDN，后端只使用 Python 标准库与一个 HTTP/WebSocket 库。
 
+## 截图
+
+像素星空壁纸下的 EpsilonDesk 界面：
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/01-system-resources.png" width="400" alt="系统资源"><br><sub><b>系统资源</b></sub></td>
+    <td align="center"><img src="docs/images/02-ethernet.png" width="400" alt="网口"><br><sub><b>网口</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/03-rig-radio.png" width="400" alt="rig 电台"><br><sub><b>rig 电台</b></sub></td>
+    <td align="center"><img src="docs/images/04-btop.png" width="400" alt="btop"><br><sub><b>btop</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/05-pnana.png" width="400" alt="Pnana"><br><sub><b>Pnana</b></sub></td>
+    <td align="center"><img src="docs/images/06-terminal.png" width="400" alt="终端"><br><sub><b>终端</b></sub></td>
+  </tr>
+</table>
+
 ## 核心能力
 
 ### Web 桌面
