@@ -11,21 +11,9 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 像素星空壁纸下的 EpsilonDesk 界面：
 
 <p align="center">
-  <img src="docs/images/01-system-resources.png" width="100%" alt="系统资源">
+  <img src="docs/images/06-terminal.png" width="100%" alt="终端">
   <br><br>
-  <b>系统资源</b>
-</p>
-
-<p align="center">
-  <img src="docs/images/02-ethernet.png" width="100%" alt="网络">
-  <br><br>
-  <b>网络</b>
-</p>
-
-<p align="center">
-  <img src="docs/images/03-rig-radio.png" width="100%" alt="rig 电台">
-  <br><br>
-  <b>rig 电台</b>
+  <b>终端</b>
 </p>
 
 <p align="center">
@@ -41,9 +29,21 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 </p>
 
 <p align="center">
-  <img src="docs/images/06-terminal.png" width="100%" alt="终端">
+  <img src="docs/images/03-rig-radio.png" width="100%" alt="rig 电台">
   <br><br>
-  <b>终端</b>
+  <b>rig 电台</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/01-system-resources.png" width="100%" alt="系统资源">
+  <br><br>
+  <b>系统资源</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/02-ethernet.png" width="100%" alt="网络">
+  <br><br>
+  <b>网络</b>
 </p>
 
 ## 核心能力

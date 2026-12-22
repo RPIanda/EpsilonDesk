@@ -11,21 +11,9 @@ It targets headless Linux servers, low-memory single-board computers and handhel
 EpsilonDesk with the pixel starfield wallpaper:
 
 <p align="center">
-  <img src="docs/images/01-system-resources.png" width="100%" alt="System resources">
+  <img src="docs/images/06-terminal.png" width="100%" alt="Terminal">
   <br><br>
-  <b>System resources</b>
-</p>
-
-<p align="center">
-  <img src="docs/images/02-ethernet.png" width="100%" alt="Network">
-  <br><br>
-  <b>Network</b>
-</p>
-
-<p align="center">
-  <img src="docs/images/03-rig-radio.png" width="100%" alt="rig radio">
-  <br><br>
-  <b>rig radio</b>
+  <b>Terminal</b>
 </p>
 
 <p align="center">
@@ -41,9 +29,21 @@ EpsilonDesk with the pixel starfield wallpaper:
 </p>
 
 <p align="center">
-  <img src="docs/images/06-terminal.png" width="100%" alt="Terminal">
+  <img src="docs/images/03-rig-radio.png" width="100%" alt="rig radio">
   <br><br>
-  <b>Terminal</b>
+  <b>rig radio</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/01-system-resources.png" width="100%" alt="System resources">
+  <br><br>
+  <b>System resources</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/02-ethernet.png" width="100%" alt="Network">
+  <br><br>
+  <b>Network</b>
 </p>
 
 ## Capabilities
