@@ -10,20 +10,41 @@ It targets headless Linux servers, low-memory single-board computers and handhel
 
 EpsilonDesk with the pixel starfield wallpaper:
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/images/01-system-resources.png" width="400" alt="System resources"><br><sub><b>System resources</b></sub></td>
-    <td align="center"><img src="docs/images/02-ethernet.png" width="400" alt="Ethernet"><br><sub><b>Ethernet</b></sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/images/03-rig-radio.png" width="400" alt="rig radio"><br><sub><b>rig radio</b></sub></td>
-    <td align="center"><img src="docs/images/04-btop.png" width="400" alt="btop"><br><sub><b>btop</b></sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/images/05-pnana.png" width="400" alt="Pnana"><br><sub><b>Pnana</b></sub></td>
-    <td align="center"><img src="docs/images/06-terminal.png" width="400" alt="Terminal"><br><sub><b>Terminal</b></sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/images/01-system-resources.png" width="100%" alt="System resources">
+  <br><br>
+  <b>System resources</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/02-ethernet.png" width="100%" alt="Network">
+  <br><br>
+  <b>Network</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/03-rig-radio.png" width="100%" alt="rig radio">
+  <br><br>
+  <b>rig radio</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/04-btop.png" width="100%" alt="btop">
+  <br><br>
+  <b>btop</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/05-pnana.png" width="100%" alt="Pnana">
+  <br><br>
+  <b>Pnana</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/06-terminal.png" width="100%" alt="Terminal">
+  <br><br>
+  <b>Terminal</b>
+</p>
 
 ## Capabilities
 

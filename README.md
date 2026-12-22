@@ -10,20 +10,41 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 
 像素星空壁纸下的 EpsilonDesk 界面：
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/images/01-system-resources.png" width="400" alt="系统资源"><br><sub><b>系统资源</b></sub></td>
-    <td align="center"><img src="docs/images/02-ethernet.png" width="400" alt="网口"><br><sub><b>网口</b></sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/images/03-rig-radio.png" width="400" alt="rig 电台"><br><sub><b>rig 电台</b></sub></td>
-    <td align="center"><img src="docs/images/04-btop.png" width="400" alt="btop"><br><sub><b>btop</b></sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/images/05-pnana.png" width="400" alt="Pnana"><br><sub><b>Pnana</b></sub></td>
-    <td align="center"><img src="docs/images/06-terminal.png" width="400" alt="终端"><br><sub><b>终端</b></sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/images/01-system-resources.png" width="100%" alt="系统资源">
+  <br><br>
+  <b>系统资源</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/02-ethernet.png" width="100%" alt="网络">
+  <br><br>
+  <b>网络</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/03-rig-radio.png" width="100%" alt="rig 电台">
+  <br><br>
+  <b>rig 电台</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/04-btop.png" width="100%" alt="btop">
+  <br><br>
+  <b>btop</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/05-pnana.png" width="100%" alt="Pnana">
+  <br><br>
+  <b>Pnana</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/06-terminal.png" width="100%" alt="终端">
+  <br><br>
+  <b>终端</b>
+</p>
 
 ## 核心能力
 
