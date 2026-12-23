@@ -69,7 +69,7 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 | 应用 | 用途 |
 | --- | --- |
 | Terminal | 内置完整终端 |
-| Spark | 音乐播放 |
+| rig 电台 | 网络电台 |
 | PNANA | 文本编辑器 |
 | Lazygit | Git 版本管理 |
 | Yazi | 文件管理器 |
@@ -77,7 +77,7 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 | Glow | Markdown 文档浏览 |
 | btop | 资源监视 |
 
-这些程序不随仓库分发，桌面只调用系统 `PATH` 上的命令（`sparkplayer`、`lazygit`、`yazi` 等）。一键安装时加 `--with-tui` 即可按发行版安装缺失项；也可以单独运行安装引导：
+这些程序不随仓库分发，桌面只调用系统 `PATH` 上的命令（`rig`、`lazygit`、`yazi` 等）。一键安装时加 `--with-tui` 即可按发行版安装缺失项；也可以单独运行安装引导：
 
 ```bash
 ./install.sh --with-tui                  # 安装服务，并安装缺失的 TUI 应用（默认华为云镜像）

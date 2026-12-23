@@ -69,7 +69,7 @@ The desktop can launch local TUI programs as windows, using the same terminal re
 | Application | Purpose |
 | --- | --- |
 | Terminal | Built-in full terminal |
-| Spark | Music player |
+| rig radio | Internet radio |
 | PNANA | Text editor |
 | Lazygit | Git client |
 | Yazi | File manager |
@@ -77,7 +77,7 @@ The desktop can launch local TUI programs as windows, using the same terminal re
 | Glow | Markdown viewer |
 | btop | Resource monitor |
 
-These programs are not distributed with the repository; the desktop only invokes commands from the system `PATH` (`sparkplayer`, `lazygit`, `yazi` and so on). Add `--with-tui` to the one-command installer to install missing items through the distribution package manager, or run the bundled installer directly:
+These programs are not distributed with the repository; the desktop only invokes commands from the system `PATH` (`rig`, `lazygit`, `yazi` and so on). Add `--with-tui` to the one-command installer to install missing items through the distribution package manager, or run the bundled installer directly:
 
 ```bash
 ./install.sh --with-tui                  # install the service and missing TUI apps (Huawei Cloud by default)
