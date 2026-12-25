@@ -20,7 +20,7 @@ __all__ = ["register"]
 
 #: 桌面壳登记的外来 TUI（与 ``web/desk/js/desktop.js`` 的 APPS 表同名）。
 #: 这些程序不随包分发：用户用 ``scripts/install.py`` 或系统包管理器装进 PATH。
-DESKTOP_COMMANDS = ("sparkplayer", "pnana", "lazygit", "yazi", "fzf", "glow", "btop")
+DESKTOP_COMMANDS = ("rig", "pnana", "lazygit", "yazi", "fzf", "glow", "btop")
 
 
 def register(app: web.Application) -> None:

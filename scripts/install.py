@@ -30,7 +30,7 @@ from pathlib import Path
 #: 桌面登记的外部 TUI（与 ``web/desk/js/desktop.js`` 的 APPS、后端
 #: ``api/routes/tools.py`` 的 DESKTOP_COMMANDS 同名同序）。
 PROGRAMS = (
-    ("sparkplayer", "Spark 音乐"),
+    ("rig", "rig 电台"),
     ("pnana", "PNANA 编辑器"),
     ("lazygit", "Lazygit 版本管理"),
     ("yazi", "Yazi 文件管理器"),
@@ -80,8 +80,8 @@ PACKAGES = {
 
 #: 包管理器里没有现成包时的手动安装指引（不猜 URL，只指向官方发布页）。
 HINTS = {
-    "sparkplayer": "从项目官方发布页获取 sparkplayer 可执行文件，解压后放入 PATH"
-                   "（Linux 可放 ~/.local/bin）。",
+    "rig": "从项目官方发布页获取 rig 可执行文件，放入 PATH"
+           "（Linux 可放 ~/.local/bin）。",
     "pnana": "从项目官方发布页获取 pnana 压缩包，解压后把 pnana 放入 PATH"
              "（Linux 可放 ~/.local/bin）。",
     "lazygit": "从上游官方发布页获取单个 lazygit 可执行文件，放入 PATH。",

@@ -142,6 +142,10 @@ const APPS = [
        自动敲不敲那一行命令（命令＝openApp 的 section，原来源是 SAT 绑定表
        `python -m edesk sat Ctrl+Alt+S htop`，2026-12-11 随那把键撤下；窗内从来不给输入框）；
      · 其余每行是一个外来 TUI 程序，同样走 shellApp。
+     · 可选 termMin: { cols, rows }＝程序自身硬要求的终端最小网格（不满足就画
+       「Terminal size too small」停住）。只给确有硬门的行登记；term.js 的
+       syncFit() 在手机竖屏这类小盒子里按它把字号等比缩小（--term-fit），
+       窗口几何与列式布局不动，大屏装得下时系数自动回到 1。
      2026-11-21「做减法」删掉的文件 App／Git 历史页／媒体 App 一条不回。 */
   {
     /* 2026-11-29 用户拿截图点名「是这个」：那一版长这样——左边一栏 SESSIONS（会话计数
@@ -158,13 +162,16 @@ const APPS = [
   },
 
   {
-    /* SPARK PLAYER 音乐播放器（TUI 终端播放器）：2026-12-06 用户口径「把音频播放器换成
-       spark player」。图标沿用同一枚磁带 musicfree。
-       路与其余各行完全相同：开一扇 shell，敲 `sparkplayer` 这一行。它不随仓库分发，
+    /* rig 电台（TUI 终端网络电台）：2026-12-23 README 应用表已把 Spark 音乐换成
+       rig 电台，登记行同步为 `rig`。图标沿用同一枚磁带 musicfree。
+       路与其余各行完全相同：开一扇 shell，敲 `rig` 这一行。它不随仓库分发，
        需用户从上游发布页安装并放进 PATH（scripts/install.py 会给出指引）。
-       入口只有应用排上那一枚（2026-12-11 快捷键全删后不再有派生键，SAT 也一并撤了）。 */
-    key: 'sparkplayer', label: 'Spark 音乐', en: 'Spark', icon: 'musicfree',
-    factory: shellApp('sparkplayer'), width: 1024, height: 640,
+       入口只有应用排上那一枚（2026-12-11 快捷键全删后不再有派生键，SAT 也一并撤了）。
+       termMin 80×26 来自上游 pkg/ui/layout.go 的 minLayoutWidth/minLayoutHeight：
+       不够时会画「Terminal too small. Resize to at least 80 × 26.」停住。 */
+    key: 'rig', label: 'rig 电台', en: 'Rig', icon: 'musicfree',
+    factory: shellApp('rig'), width: 1024, height: 640,
+    termMin: { cols: 80, rows: 26 },
   },
   /* ---- TUI 应用（用户口径「安装一些 TUI 的应用，并给它配上图标」）：
      下面六行都是系统 PATH 上的外来程序，一律照同一套登记法——
@@ -228,11 +235,16 @@ const APPS = [
      与顶栏资源槽同一枚——这条是 2026-11-28 的明令，没变。
      ⚠️ 外来 TUI「打开就爆」那一批的病根是尺寸握手：程序把光标顶到右下角再问
      位置（最后一帧 `ESC[6n`），我们曾经不回话，它就永远等在原地。回答那一句现在
-     在 term.js 的 DSR 分支里，btop 同样吃这条。---- */
+     在 term.js 的 DSR 分支里，btop 同样吃这条。
+     ⚠️ 手机竖屏还有一道尺寸门：btop 默认布局 get_min_size() 要求 85×24
+     （box min：CPU 60×8 / Mem 41×8 / Net 36×10 / Proc 44×16），不够就画
+     「Terminal size too small」并停住；这就是 termMin 要登记的值。
+     （rig 那一行也已登记它自己的 80×26，见上方。）---- */
   {
     key: 'btop', label: 'Btop 资源监视', en: 'Btop', icon: 'btop',
     factory: shellApp('btop'),
     width: 1024, height: 640,
+    termMin: { cols: 85, rows: 24 },
   },
 ].map((a) => ({ abbr: a.en.slice(0, 3).toUpperCase(), ...a }));
 
@@ -277,7 +289,7 @@ const APPS = [
 const APP_BY_KEY = new Map(APPS.map((a) => [a.key, a]));
 
 /* ---- 程序可用性：桌面登记的是系统 PATH 上的命令（2026-12-13）-------------
-   应用窗口不夹带二进制：`sparkplayer`、`lazygit` 这些都要用户自己装进 PATH
+   应用窗口不夹带二进制：`rig`、`lazygit` 这些都要用户自己装进 PATH
    （随包的 scripts/install.py 会引导安装）。服务端用 which 报回本机真有的那批；
    问到之前一律当可用（null），不能因为一次请求没回来就把应用排洗空。 */
 let machineTools = null;
@@ -688,6 +700,7 @@ export function createDesktop(host, { session, island }) {
       height: app.height || Math.min(520, Math.max(240, r.height - 96)),
       render: (body) => app.factory(body, {
         ...ctx, winId: id, winLabel: label, resume: resumeSlots[id] || null,
+        termMin: app.termMin || null,
       }, section),
     });
   }

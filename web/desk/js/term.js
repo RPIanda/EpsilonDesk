@@ -28,6 +28,7 @@ import {
 } from './term_reflow.js';
 import { findHits, hitsByLine, splitSegments, step } from './term_search.js';
 import { windowFor, spacersFor, rowTop, centerOn } from './virt_list.js';
+import { fitScaleFor } from './term_fit.js';
 
 const TAB = 8;
 
@@ -708,6 +709,16 @@ export function createTerminal(main, ctx) {
                          // 第二个会收割第一个的活会话（前端误判「进程已退出」不能输入）
   let openedInfo = null;
   let dead = false;
+  /* 小屏 TUI 最小网格：宿主经 ctx.termMin 登记程序自身要求的最小行列（btop
+     85×24，见 desktop.js APPS 与 tests/js/term_fit.test.mjs）。没登记＝null，
+     整条缩放路径不参与，普通终端与其它 TUI 的度量一个像素都不变。 */
+  const termMin = (() => {
+    const m = ctx && ctx.termMin;
+    const cols = Math.floor(Number(m && m.cols) || 0);
+    const rows = Math.floor(Number(m && m.rows) || 0);
+    return (cols > 0 || rows > 0) ? { cols: Math.max(0, cols), rows: Math.max(0, rows) } : null;
+  })();
+  let fitScale = 1;          // 当前字号缩放系数（--term-fit；1＝不缩）
   let cw = 8;
   let chh = 15;
   let raf = null;
@@ -819,13 +830,47 @@ export function createTerminal(main, ctx) {
     const cs = getComputedStyle(out);
     let hgt = parseFloat(cs.lineHeight);
     if (!(hgt > 0)) hgt = r.height / sc;
-    else if (hgt < 8) hgt *= parseFloat(cs.fontSize);   // 引擎回传倍数而非 px 时
+    /* 引擎回传倍数而非 px 时才乘 fontSize。原来写 hgt < 8 就乘：12px 字号下
+       行高 16px 侥幸没踩中，可 --term-fit 把字号缩到 ~5.6px 后合法行高只有
+       ~7.5px（computed 仍是 px 串），会被误当倍数再乘一次 fontSize → 行数
+       塌成个位数。改成按「有没有 px 单位」认倍数，纯数字倍数（1.3333）才乘。 */
+    else if (!/px/i.test(String(cs.lineHeight)) && hgt < 4) hgt *= parseFloat(cs.fontSize);
     if (w > 0 && hgt > 0) {
       cw = w;
       chh = hgt;
       out.style.setProperty('--term-cw', `${cw}px`);   // .t-cell 的定格宽与量尺同一口径
       installWidthProbe(out);
     }
+  }
+  /* 小屏 TUI 最小网格的缩放同步：只有登记了 termMin（btop 85×24）且盒子按
+     当前字号装不下时才参与。做法是把 .term__out 的字号乘 --term-fit（CSS 里
+     那个 calc），量尺随之变小、cw/chh 由 measure() 重测，calc() 自然拿到
+     ≥minCols/minRows 的网格；窗口几何、列式布局、Touch Bar、键盘都不动。
+     先还原「未缩放字宽」再数盒子能装几列，交给 fitScaleFor 取最紧比例。 */
+  function syncFit() {
+    if (!termMin || dead || hiddenBox()) return false;
+    measure();
+    const cs = getComputedStyle(out);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const boxW = out.clientWidth - padX;
+    const boxH = out.clientHeight - padY;
+    if (!(boxW > 0) || !(boxH > 0)) return false;
+    const baseW = cw / fitScale;
+    const baseH = chh / fitScale;
+    if (!(baseW > 0) || !(baseH > 0)) return false;
+    const next = fitScaleFor({
+      capCols: Math.floor(boxW / baseW),
+      capRows: Math.floor(boxH / baseH),
+      minCols: termMin.cols,
+      minRows: termMin.rows,
+    });
+    if (Math.abs(next - fitScale) < 0.002) return false;
+    fitScale = next;
+    if (next === 1) out.style.removeProperty('--term-fit');
+    else out.style.setProperty('--term-fit', next.toFixed(4));
+    measure();          // 字号变了，cw/chh/--term-cw 立刻按新字号重测
+    return true;
   }
   function calc() {
     measure();
@@ -867,6 +912,7 @@ export function createTerminal(main, ctx) {
       return;
     }
     if (pendingRefit) { pendingRefit = false; resizedOnce = false; }   // 归队这一趟走同步生效
+    if (syncFit()) resizedOnce = false;   // 小屏 TUI：字号缩放变了就走同步通道，别等 150ms 稳定窗
     const [cols, rows] = calc();
     tryOpen();                     // 量到盒子这一刻才终于有资格开会话（判据在 tryOpen 里）
     if (cols === screen.cols && rows === screen.rows) return;
@@ -1572,6 +1618,7 @@ export function createTerminal(main, ctx) {
        就根本不发这一帧，所以这里的「量不到就跳过」只剩防呆作用（真到这一步说明
        有人绕过门了，宁可退回 80×24 也不许把错误的初值当成量过的结果）。 */
     if (out.clientWidth > 0 && out.clientHeight > 0) {
+      syncFit();   // 小屏 TUI：开会话这一帧就要按最小行列开，不能等后续 resize 补救
       const [cols, rows] = calc();
       if (cols !== screen.cols || rows !== screen.rows) screen.reflow(cols, rows);
     }
@@ -2078,6 +2125,7 @@ export function createTerminal(main, ctx) {
     metrics: () => ({
       cols: screen.cols, rows: screen.rows, x: screen.x, y: screen.y,
       hist: screen.scrollback.length, alt: Boolean(screen.alt),
+      fit: fitScale, minCols: termMin ? termMin.cols : 0, minRows: termMin ? termMin.rows : 0,
     }),
     /* B9 搜索体检（与 metrics 同一纪律：只读，产品页不读，取证台与 Overview 才读）。
        cur=-1 ＝已输入查询但还没 Enter 跳过；total 是**当前快照**的命中条数。 */

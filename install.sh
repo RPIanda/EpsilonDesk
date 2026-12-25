@@ -927,8 +927,8 @@ EOF
 choose_tui() {
     chosen "$WITH_TUI_SET" && return 0
     if ask_yes_no \
-        "是否安装可选 TUI 应用（lazygit/yazi/pnana/sparkplayer 等，默认不装）？" \
-        "Install the optional TUI apps (lazygit/yazi/pnana/sparkplayer and friends)? [y/N]" \
+        "是否安装可选 TUI 应用（lazygit/yazi/pnana/rig 等，默认不装）？" \
+        "Install the optional TUI apps (lazygit/yazi/pnana/rig and friends)? [y/N]" \
         n; then
         WITH_TUI=1
     else

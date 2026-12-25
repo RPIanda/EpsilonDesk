@@ -1013,7 +1013,10 @@ html[data-view="app"] {
      assets/themes/<id>/theme.json，由 edesk.backends.theme_packages.font_layer
      装配成 theme-package.css 的 :root 一段（全桌面一份、与配色无关）。这里只消费。 */
   font-family: var(--term-font, var(--font-mono)), var(--term-font-cjk, var(--font-cjk));
-  font-size: var(--term-size, var(--text-sm));
+  /* --term-fit：小屏 TUI 最小网格缩放系数（term.js syncFit 按 ctx.termMin 写，
+     缺省 1 原样）。只缩字号不改窗口几何；几何合同同 --term-cw——改字号后
+     measure()/calc() 立刻重测行列（term.js 的 syncFit/measure）。 */
+  font-size: calc(var(--term-size, var(--text-sm)) * var(--term-fit, 1));
   line-height: var(--term-lh, 1.4);
   color: var(--c-ink);
   background: color-mix(in srgb, var(--c-ink) 4%, transparent); /* 屏面比窗体深一档 */
