@@ -55,6 +55,7 @@ __all__ = [
     "require_admin",
     "security_middleware",
     "state_of",
+    "WS_PATHS",
 ]
 
 log = logging.getLogger("edesk.api")
@@ -64,6 +65,10 @@ STATE_KEY = "ed_state"
 
 #: Header the L2 front end must echo on every mutating call (spec 12.1 #3).
 CSRF_HEADER = "X-Edesk-CSRF"
+
+#: WebSocket endpoints sharing the session/Origin chain and excluded from the
+#: static-surface CSP branch in error_middleware.
+WS_PATHS = frozenset({"/ws", "/ws/audio"})
 
 #: Endpoints reachable without a session. Design 6.6 keeps exactly two
 #: anonymous *reads* (splash prefetches) plus login/health; the "scan WiFi
@@ -270,7 +275,7 @@ async def error_middleware(request: web.Request, handler) -> web.Response:
         if request.path.startswith("/api/"):
             return api_error(request, exc)
         raise
-    if not request.path.startswith("/api/") and request.path != "/ws":
+    if not request.path.startswith("/api/") and request.path not in WS_PATHS:
         # Static surface: the zero-build front end forbids inline script and
         # framing (main spec 12.3).
         response.headers.setdefault("Content-Security-Policy", STATIC_CSP)
@@ -315,7 +320,7 @@ async def _power_gate(request: web.Request, handler, state: "PanelState",
 @web.middleware
 async def security_middleware(request: web.Request, handler) -> web.Response:
     path = request.path
-    if not (path.startswith("/api/v1") or path == "/ws"):
+    if not (path.startswith("/api/v1") or path in WS_PATHS):
         return await handler(request)
     if path in PUBLIC_PATHS:
         return await handler(request)

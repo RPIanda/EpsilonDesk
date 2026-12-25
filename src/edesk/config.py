@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 __all__ = [
+    "AudioConfig",
     "CONFIG_FILENAME",
     "ConfigError",
     "ENV_CONFIG_PATH",
@@ -188,6 +189,32 @@ class TerminalConfig:
 
 
 @dataclass(slots=True)
+class AudioConfig:
+    """rig/mpv PCM FIFO → WebSocket 实时音频（手机浏览器收听）。
+
+    后端启动时确认/创建 :attr:`fifo_path`，用专用线程持续排空 FIFO：
+    没有浏览器客户端时数据直接丢弃，保证 mpv 的 ``ao=pcm`` 写端永不
+    因为没人听而阻塞。采样格式固定为 ``s16le``（与 X2 侧 mpv.conf 对齐）；
+    其余参数写入 ``audio.hello`` 帧，前端按它创建 AudioBuffer。
+    """
+
+    #: 总开关。关闭后 ``/ws/audio`` 仍可握手，但 hello 会如实报 available=false。
+    enabled: bool = True
+    #: mpv ``--ao-pcm-file`` 指向的命名管道；默认落在 systemd RuntimeDirectory。
+    fifo_path: str = "/run/edesk/audio.fifo"
+    #: 采样率（Hz）。必须与 mpv ``--audio-samplerate`` 一致。
+    sample_rate: int = 48000
+    #: 声道数。必须与 mpv ``--audio-channels`` 一致；默认立体声。
+    channels: int = 2
+    #: 每次从 FIFO 读取的字节数；建议是帧大小（s16le*channels）的整数倍。
+    chunk_bytes: int = 8192
+    #: 每个 WebSocket 客户端的待发块上限；慢客户端满队列时丢最旧块，保实时。
+    queue_chunks: int = 16
+    #: 并发音频客户端上限（独立于主 /ws 上限）。
+    max_clients: int = 8
+
+
+@dataclass(slots=True)
 class SysfsPaths:
     """Override table for sysfs locations.
 
@@ -292,6 +319,7 @@ class EdeskConfig:
     tls: TlsConfig = field(default_factory=TlsConfig)
     renderer: RendererConfig = field(default_factory=RendererConfig)
     terminal: TerminalConfig = field(default_factory=TerminalConfig)
+    audio: AudioConfig = field(default_factory=AudioConfig)
     sysfs: SysfsPaths = field(default_factory=SysfsPaths)
     wifi: WifiConfig = field(default_factory=WifiConfig)
     fsindex: FsIndexConfig = field(default_factory=FsIndexConfig)
@@ -422,8 +450,8 @@ def parse_config(data: Mapping[str, Any], *, source: str = "<data>") -> EdeskCon
         raise ConfigError(f"{source}: expected a table at the document root")
 
     warnings: list[str] = []
-    known_sections = {"server", "tls", "renderer", "terminal", "sysfs", "wifi",
-                      "fsindex"}
+    known_sections = {"server", "tls", "renderer", "terminal", "audio", "sysfs",
+                      "wifi", "fsindex"}
     for key in data:
         if key not in known_sections:
             warnings.append(f"unknown section [{key}] ignored")
@@ -492,6 +520,25 @@ def parse_config(data: Mapping[str, Any], *, source: str = "<data>") -> EdeskCon
         shell=_read(term_raw, "shell", _as_str, term_def.shell, where="[terminal]"),
         start_dir=_read(term_raw, "start_dir", _as_str, term_def.start_dir,
                         where="[terminal]"),
+    )
+
+    audio_raw = _section(data, "audio", _keys(AudioConfig), warnings)
+    audio_def = AudioConfig()
+    audio = AudioConfig(
+        enabled=_read(audio_raw, "enabled", _as_bool, audio_def.enabled,
+                      where="[audio]"),
+        fifo_path=_read(audio_raw, "fifo_path", _as_str, audio_def.fifo_path,
+                        where="[audio]"),
+        sample_rate=_read(audio_raw, "sample_rate", _as_int, audio_def.sample_rate,
+                          where="[audio]", lo=8000, hi=192000),
+        channels=_read(audio_raw, "channels", _as_int, audio_def.channels,
+                       where="[audio]", lo=1, hi=8),
+        chunk_bytes=_read(audio_raw, "chunk_bytes", _as_int, audio_def.chunk_bytes,
+                          where="[audio]", lo=64, hi=1_048_576),
+        queue_chunks=_read(audio_raw, "queue_chunks", _as_int, audio_def.queue_chunks,
+                           where="[audio]", lo=1, hi=256),
+        max_clients=_read(audio_raw, "max_clients", _as_int, audio_def.max_clients,
+                          where="[audio]", lo=1, hi=64),
     )
 
     sys_raw = _section(data, "sysfs", _keys(SysfsPaths), warnings)
@@ -564,6 +611,7 @@ def parse_config(data: Mapping[str, Any], *, source: str = "<data>") -> EdeskCon
         tls=tls,
         renderer=renderer,
         terminal=terminal,
+        audio=audio,
         sysfs=sysfs,
         wifi=wifi,
         fsindex=fsindex,

@@ -34,7 +34,7 @@ from ..bluetooth import build_bluetooth_service
 from ..config import EdeskConfig
 from ..session import SessionManager
 from ..wifi_boot import WifiBootGuard
-from . import ws
+from . import audio, ws
 from .listeners import run_server  # noqa: F401  (re-exported for __main__)
 from .middleware import STATE_KEY, log, security_middleware, state_of
 from .middleware import error_middleware
@@ -66,6 +66,7 @@ class PanelState:
     files: Any = None             # FileSurface | None -> /fs surface (whole disk, batch 20)
     boot_guard: WifiBootGuard | None = None
     terminal: Any = None          # TerminalManager | None
+    audio: Any = None             # AudioHub | None (PCM FIFO -> /ws/audio)
     started_at: float = field(default_factory=time.time)
     #: 每次进程启动换一个：前端把它存进窗口快照，值变了就是「服务重启/重开机」，
     #: 桌面清空重开；值没变就是刷新，窗口照旧留着（2026-12-05 用户口径）。
@@ -123,9 +124,11 @@ def create_app(
             backend=terminal_backend, config=config.terminal, audit=audit,
             publisher=lambda payload, only_sid=None: ws.publish(app, payload, only_sid=only_sid),
         )
+    state.audio = audio.AudioHub(config.audio)
     app[STATE_KEY] = state
     setup_routes(app)
     ws.setup(app)
+    audio.setup(app, state.audio)
     setup_static(app)
     app.on_startup.append(_on_startup)
     app.on_shutdown.append(_on_shutdown)
@@ -135,6 +138,8 @@ def create_app(
 async def _on_startup(app: web.Application) -> None:
     state = state_of(app)
     loop = asyncio.get_running_loop()
+    if state.audio is not None:
+        state.audio.start()
     state.audit.record(
         EVENT_PANEL_STARTUP,
         detail={
@@ -144,6 +149,7 @@ async def _on_startup(app: web.Application) -> None:
             "https": state.https_enabled,
             "wifi_guard": state.config.wifi.enabled and state.boot_guard is not None,
             "terminal": state.terminal is not None,
+            "audio_fifo": bool(state.audio and state.audio.available),
         },
     )
     state.tasks.append(
@@ -174,6 +180,8 @@ async def _on_shutdown(app: web.Application) -> None:
         state.boot_guard.stop()
     if state.terminal is not None:
         state.terminal.close_all()
+    if state.audio is not None:
+        await state.audio.close()
     await ws.drain(app, reason="panel-shutdown")
     state.audit.record(EVENT_PANEL_SHUTDOWN,
                        detail={"uptime_seconds": round(time.time() - state.started_at, 1)})

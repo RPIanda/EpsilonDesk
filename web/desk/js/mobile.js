@@ -4,6 +4,7 @@ import * as conn from './conn.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { applyDevice } from './device.js';
+import { createRadioAudio } from './radio-audio.js';
 import {
   barBatteryIcon, barNetworkIcon, netConnectivity, NF_BATTERY_FALLBACK,
 } from './nerd-bar.js';
@@ -775,6 +776,10 @@ async function main() {
   tickClock();
   setInterval(tickClock, 1000);
   renderKeyboard();
+
+  const radioAudio = createRadioAudio();
+  const radioMount = $('#statusbarRadio');
+  if (radioMount) radioMount.append(radioAudio.element);
 
   const [desktopMod, me] = await Promise.all([
     import('./desktop.js').catch((err) => {

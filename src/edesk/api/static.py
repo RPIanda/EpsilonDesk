@@ -197,7 +197,9 @@ async def _index(request: web.Request) -> web.Response:
 async def _asset(request: web.Request) -> web.Response:
     root: Path = request.app["ed_static_root"]
     tail = request.match_info["tail"]
-    if request.path.startswith("/api/") or request.path == "/ws":
+    from .middleware import WS_PATHS
+
+    if request.path.startswith("/api/") or request.path in WS_PATHS:
         raise web.HTTPNotFound(text="no such endpoint")
     if tail == "v2" or tail.startswith("v2/"):
         # old bookmarks: /v2/... -> 301 -> /desk/...

@@ -1,0 +1,99 @@
+/* ============================================================================
+   edesk desk · radio-audio.css — rig 电台音频开关（顶栏右簇末尾）。
+
+   只服务 web/desk/js/radio-audio.js 创建的 .radio-audio 一族：
+   - 开关/静音两枚按钮沿用 .island__slot 基类（无边框、透明底、继承字色）；
+   - 尺寸走顶栏唯一的 --bar-ico（16px），不改变现有网口/资源/电池槽的几何；
+   - 状态只用主题令牌：off 灰显、connecting/waiting 半亮、live 银白、error 红；
+   - [hidden] 必须显式 display:none，避免被 .radio-audio__btn 的 inline-flex 吞掉。
+   ========================================================================== */
+
+.radio-audio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+/* 移动页状态栏左簇：移动页不加载 island.css，这里就地绑定同义令牌，
+   颜色继承状态栏白色（currentColor），避免新增硬编码色值。 */
+.statusbar__radio {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  --island-fg: currentColor;
+  --island-accent: currentColor;
+  --bar-ico: 1rem;
+}
+
+.statusbar__radio .radio-audio { gap: 2px; }
+
+.statusbar__radio .radio-audio__btn {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.radio-audio__btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--island-fg);
+  opacity: 0.55;
+  transition: color var(--dur-fast) var(--ease-out),
+              opacity var(--dur-fast) var(--ease-out);
+}
+
+.radio-audio__btn[hidden] { display: none; }
+
+/* island.css 的 .island__slot[data-state="off"] 会把子图标压到 .45；
+   本组状态统一由按钮 opacity 表达，避免两层透明度相乘过暗。 */
+.radio-audio__btn[data-state] .lucide,
+.radio-audio__btn[data-state] .radio-audio__glyph { opacity: 1; }
+
+.radio-audio__btn .lucide {
+  width: var(--bar-ico, 1rem);
+  height: var(--bar-ico, 1rem);
+  display: block;
+}
+
+.radio-audio__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--bar-ico, 1rem);
+  height: var(--bar-ico, 1rem);
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
+.radio-audio__btn[data-state="connecting"],
+.radio-audio__btn[data-state="waiting"] { opacity: 0.78; }
+
+.radio-audio__btn[data-state="live"] {
+  color: var(--island-accent);
+  opacity: 1;
+}
+
+.radio-audio__btn[data-state="error"] {
+  color: var(--c-danger);
+  opacity: 0.92;
+}
+
+.radio-audio__mute { opacity: 0.85; }
+.radio-audio__mute[data-muted="true"] { opacity: 0.45; }
+
+@media (hover: hover) {
+  .radio-audio__btn:hover { opacity: 1; }
+  .radio-audio__mute[data-muted="true"]:hover { opacity: 0.8; }
+}
+
+.radio-audio__btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radio-audio__btn { transition: none; }
+}

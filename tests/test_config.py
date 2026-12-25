@@ -15,6 +15,7 @@ if str(_SRC) not in sys.path:
 
 from edesk.config import (  # noqa: E402
     ENV_CONFIG_PATH,
+    AudioConfig,
     ConfigError,
     EdeskConfig,
     RendererConfig,
@@ -58,6 +59,15 @@ default_cols = 120
 default_rows = 30
 max_sessions = 2
 shell = ""
+
+[audio]
+enabled = false
+fifo_path = "/run/edesk/test-audio.fifo"
+sample_rate = 44100
+channels = 1
+chunk_bytes = 4096
+queue_chunks = 8
+max_clients = 4
 
 [sysfs]
 thermal = "/sys/class/thermal"
@@ -109,6 +119,16 @@ class TestDefaults(unittest.TestCase):
         self.assertEqual(terminal.max_sessions, 6)
         self.assertEqual(terminal.shell, "", "shell must be probed, not hardcoded")
 
+    def test_audio_defaults(self) -> None:
+        audio = default_config().audio
+        self.assertTrue(audio.enabled)
+        self.assertEqual(audio.fifo_path, "/run/edesk/audio.fifo")
+        self.assertEqual(audio.sample_rate, 48000)
+        self.assertEqual(audio.channels, 2)
+        self.assertEqual(audio.chunk_bytes, 8192)
+        self.assertEqual(audio.queue_chunks, 16)
+        self.assertEqual(audio.max_clients, 8)
+
     def test_sysfs_paths_default_to_runtime_probe(self) -> None:
         sysfs = default_config().sysfs
         for name in ("thermal", "backlight", "power_supply", "leds", "hwmon"):
@@ -128,7 +148,7 @@ class TestDefaults(unittest.TestCase):
 
     def test_sections_are_dataclasses_with_slots(self) -> None:
         for cls in (EdeskConfig, ServerConfig, TlsConfig, RendererConfig,
-                    TerminalConfig, SysfsPaths):
+                    TerminalConfig, AudioConfig, SysfsPaths):
             with self.subTest(cls=cls.__name__):
                 self.assertTrue(hasattr(cls(), "__slots__"))
 
@@ -181,6 +201,13 @@ class TestLoadConfig(unittest.TestCase):
         self.assertEqual(config.renderer.extra_env, {"DISPLAY": ":0"})
         self.assertEqual(config.terminal.scrollback_limit, 10)
         self.assertEqual(config.terminal.default_cols, 120)
+        self.assertFalse(config.audio.enabled)
+        self.assertEqual(config.audio.fifo_path, "/run/edesk/test-audio.fifo")
+        self.assertEqual(config.audio.sample_rate, 44100)
+        self.assertEqual(config.audio.channels, 1)
+        self.assertEqual(config.audio.chunk_bytes, 4096)
+        self.assertEqual(config.audio.queue_chunks, 8)
+        self.assertEqual(config.audio.max_clients, 4)
         self.assertEqual(config.sysfs.thermal, "/sys/class/thermal")
         self.assertEqual(config.sysfs.as_mapping()["fan"],
                          "/sys/devices/platform/fan")
@@ -275,6 +302,52 @@ class TestParseConfig(unittest.TestCase):
         with self.assertRaises(ConfigError):
             parse_config({"server": {"metrics_interval_seconds": 0.0}})
 
+
+
+class TestAudioSection(unittest.TestCase):
+    """[audio]: PCM FIFO → /ws/audio settings and range validation."""
+
+    def test_full_section_round_trip(self) -> None:
+        cfg = parse_config({"audio": {
+            "enabled": False,
+            "fifo_path": "/tmp/edesk-audio.fifo",
+            "sample_rate": 48000,
+            "channels": 2,
+            "chunk_bytes": 16384,
+            "queue_chunks": 4,
+            "max_clients": 3,
+        }})
+        audio = cfg.audio
+        self.assertFalse(audio.enabled)
+        self.assertEqual(audio.fifo_path, "/tmp/edesk-audio.fifo")
+        self.assertEqual(audio.sample_rate, 48000)
+        self.assertEqual(audio.channels, 2)
+        self.assertEqual(audio.chunk_bytes, 16384)
+        self.assertEqual(audio.queue_chunks, 4)
+        self.assertEqual(audio.max_clients, 3)
+        self.assertEqual(cfg.warnings, ())
+
+    def test_unknown_audio_key_warns_but_survives(self) -> None:
+        cfg = parse_config({"audio": {"codec": "opus"}})
+        self.assertTrue(any("[audio]" in w and "codec" in w for w in cfg.warnings))
+
+    def test_out_of_range_and_wrong_type_raise(self) -> None:
+        cases = (
+            {"sample_rate": 4000},
+            {"sample_rate": 192001},
+            {"channels": 0},
+            {"channels": 9},
+            {"chunk_bytes": 63},
+            {"chunk_bytes": 1_048_577},
+            {"queue_chunks": 0},
+            {"max_clients": 65},
+            {"enabled": "yes"},
+            {"fifo_path": 123},
+        )
+        for patch in cases:
+            with self.subTest(patch=patch):
+                with self.assertRaises(ConfigError):
+                    parse_config({"audio": patch})
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]

@@ -250,6 +250,7 @@ export function createIsland() {
   let sbarOn = false;         // 桌面 S Bar 形态（desktop.js 开关）
   let barOn = false;          // 顶栏形态（2026-11-27 顶部状态栏规格第二章）：S Bar 的子档，
                               // 胶囊的「悬停即横向拉伸」在这里作废——全幅没有可拉伸的余量
+  let barExtra = null;        // 可选扩展槽（main.js 挂电台音频开关），永远排在右簇末尾
   let tasks = [];             // [{id, abbr, title, state}]，desktop.js 喂入
   let tasksActivate = null;   // 行点击 → wm.focus/还原（不持久，随桌面生灭）
   let sectionOpener = null;   // 四合一连锁：WiFi 槽点击 → 设置的网络分区（desktop.js 注入）
@@ -412,6 +413,7 @@ export function createIsland() {
       /* 网络/供电从左侧迁到右侧（用户口径：左边只留本项目标，右边一簇按
          网口 → 显示器（系统资源）→ 电池 排列）。sbar 胶囊态退出时再搬回原位。 */
       barRight.replaceChildren(wifiSlot, sysmonSlot, batterySlot);
+      if (barExtra) barRight.appendChild(barExtra);
       clockBtn.textContent = clockParts().hm;
       clearInterval(barClockTimer);
       barClockTimer = setInterval(renderClock, 20000);
@@ -432,6 +434,15 @@ export function createIsland() {
     renderWifi();
     renderBattery();
     renderSysmon();
+  }
+
+  /** 顶栏右侧扩展槽：不参与网络/供电搬迁，只在 bar 态挂到右簇末尾。 */
+  function setBarExtra(node) {
+    const next = node || null;
+    if (next === barExtra) return;
+    if (barExtra && barExtra.parentNode) barExtra.parentNode.removeChild(barExtra);
+    barExtra = next;
+    if (barExtra && barOn) barRight.appendChild(barExtra);
   }
 
   /** 顶栏右侧「系统资源」槽（2026-11-28 用户更正：是系统资源，不是文件管理器）。 */
@@ -1468,6 +1479,8 @@ export function createIsland() {
     setSbarMode,
     /** 2026-11-27 规格第二章：顶栏形态（sbar 子档）——全幅贴顶、中间区做展示位。 */
     setBarMode,
+    /** 顶栏右簇末尾的可选扩展槽（电台音频开关）；传 null 摘除。 */
+    setBarExtra,
     /** 中间区宿主：island-launch.js 挂在这里面（desktop.js 负责建搜索/全览）。 */
     launcherHost: centerBox,
     /** 四合一连锁：WiFi 槽点击 → (sectionKey)=>打开设置分区（desktop.js 注入）。 */
