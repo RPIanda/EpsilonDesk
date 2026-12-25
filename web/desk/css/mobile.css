@@ -291,9 +291,9 @@ svg.ico { width: 18px; height: 18px; display: block; flex: none; }
   z-index: 7;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 4px;
   height: var(--status-h);
-  padding: 0 12px;
+  padding: 0 8px;
   background: none;
   border: 0;
   color: #fff;
@@ -315,7 +315,7 @@ svg.ico { width: 18px; height: 18px; display: block; flex: none; }
   display: inline-flex;
   align-items: center;
   height: 100%;
-  padding: 0 8px;
+  padding: 0 4px;
   color: #fff;
   font-family: "BOXING", "Chakra Petch", var(--font-mono);
   font-size: 11px;
@@ -326,11 +326,11 @@ svg.ico { width: 18px; height: 18px; display: block; flex: none; }
 .statusbar__clock-c { display: inline-block; text-align: center; letter-spacing: 0; }
 .statusbar__clock-d { width: 0.42em; }
 .statusbar__clock-c { width: 0.24em; position: relative; top: -0.216em; }
-.statusbar__right { display: inline-flex; align-items: center; gap: 12px; margin-left: auto; flex: 0 0 auto; }
+.statusbar__right { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex: 0 0 auto; }
 .statusbar__slot {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   padding: 0;
   border: 0;

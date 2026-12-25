@@ -16,17 +16,22 @@ assert.equal(hex(nf.NF_MONITOR), 'F0379', '系统资源槽必须是 md-monitor U
 assert.equal(hex(nf.NF_ETHERNET), 'F0200', '网口字形必须是 md-ethernet U+F0200');
 assert.equal(hex(nf.NF_ETHERNET_OFF), 'F0202', '受限/断开必须是 md-ethernet_cable_off U+F0202');
 assert.equal(hex(nf.NF_BATTERY_FALLBACK), 'F0079', '无电池设备回退必须是满电档 md-battery U+F0079');
+assert.equal(hex(nf.NF_VOLUME_LOW), 'F026', '低音量字形必须是 fa-volume_off U+F026');
+assert.equal(hex(nf.NF_VOLUME_MEDIUM), 'F027', '中音量字形必须是 fa-volume_low U+F027');
+assert.equal(hex(nf.NF_VOLUME_HIGH), 'F028', '高音量字形必须是 fa-volume_up U+F028');
+assert.equal(hex(nf.NF_VOLUME_MUTE), 'EEE8', '静音字形必须是 fa-volume_xmark U+EEE8');
 assert.equal(nf.BATTERY_DEFAULT_ICONS.length, 10);
 assert.equal(nf.BATTERY_CHARGING_ICONS.length, 10);
 assert.deepEqual(nf.BATTERY_DEFAULT_ICONS.map(hex),
   ['F007A', 'F007B', 'F007C', 'F007D', 'F007E', 'F007F', 'F0080', 'F0081', 'F0082', 'F0079']);
 assert.deepEqual(nf.BATTERY_CHARGING_ICONS.map(hex),
   ['F089C', 'F0086', 'F0087', 'F0088', 'F089D', 'F0089', 'F089E', 'F008A', 'F008B', 'F0085']);
-assert.equal(nf.NERD_FONT_CODEPOINTS.length, 23);
-assert.equal(new Set(nf.NERD_FONT_CODEPOINTS).size, 23, '子集码位不许重复');
+assert.equal(nf.NERD_FONT_CODEPOINTS.length, 27);
+assert.equal(new Set(nf.NERD_FONT_CODEPOINTS).size, 27, '子集码位不许重复');
 assert.ok(!nf.NERD_FONT_CODEPOINTS.includes(0xF012A), '旧折线图 U+F012A 不再进入顶栏字体子集');
 assert.ok(!nf.NERD_FONT_CODEPOINTS.includes(0xF06A5), '插头 U+F06A5 不再进入顶栏字体子集');
 for (const ch of [nf.NF_MONITOR, nf.NF_ETHERNET, nf.NF_ETHERNET_OFF, nf.NF_BATTERY_FALLBACK,
+  nf.NF_VOLUME_LOW, nf.NF_VOLUME_MEDIUM, nf.NF_VOLUME_HIGH, nf.NF_VOLUME_MUTE,
   ...nf.BATTERY_DEFAULT_ICONS, ...nf.BATTERY_CHARGING_ICONS]) {
   assert.ok(nf.NERD_FONT_CODEPOINTS.includes(ch.codePointAt(0)), `码位 U+${hex(ch)} 不在子集清单`);
 }
@@ -44,6 +49,26 @@ assert.equal(hex(nf.barNetworkIcon(true, 'full')), 'F0200');
 assert.equal(hex(nf.barNetworkIcon(false, 'none')), 'F0202');
 assert.equal(hex(nf.barNetworkIcon(true, 'portal')), 'F0202');
 assert.equal(hex(nf.barNetworkIcon(true, 'limited')), 'F0202');
+
+/* ---- 2b. 顶栏音量槽（Omarchy audio/Panel.qml outputIcon + 档位文案） ------- */
+assert.equal(hex(nf.barVolumeIcon(1, false)), 'F028');
+assert.equal(hex(nf.barVolumeIcon(0.67, false)), 'F028');
+assert.equal(hex(nf.barVolumeIcon(0.66, false)), 'F027');
+assert.equal(hex(nf.barVolumeIcon(0.34, false)), 'F027');
+assert.equal(hex(nf.barVolumeIcon(0.33, false)), 'F026');
+assert.equal(hex(nf.barVolumeIcon(0.05, false)), 'F026');
+assert.equal(hex(nf.barVolumeIcon(0, false)), 'EEE8');
+assert.equal(hex(nf.barVolumeIcon(1, true)), 'EEE8');
+assert.equal(hex(nf.barVolumeIcon(Number.NaN, false)), 'EEE8');
+assert.equal(nf.volumeLevelName(1, false), '音乐厅');
+assert.equal(nf.volumeLevelName(0.85, false), '派对模式');
+assert.equal(nf.volumeLevelName(0.7, false), '开到最大');
+assert.equal(nf.volumeLevelName(0.5, false), '平稳律动');
+assert.equal(nf.volumeLevelName(0.3, false), '轻松聆听');
+assert.equal(nf.volumeLevelName(0.15, false), '低语');
+assert.equal(nf.volumeLevelName(0.1, false), '耳语');
+assert.equal(nf.volumeLevelName(0, false), '寂静');
+assert.equal(nf.volumeLevelName(1, true), '静音');
 
 /* ---- 3. Omarchy 格式化与状态机 ------------------------------------------ */
 assert.equal(nf.formatHeaderSpeed(100), '100mbit');

@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 import { applyDevice } from './device.js';
 import { createRadioAudio } from './radio-audio.js';
 import {
-  barBatteryIcon, barNetworkIcon, netConnectivity, NF_BATTERY_FALLBACK,
+  barBatteryIcon, barNetworkIcon, netConnectivity, networkHeading, NF_BATTERY_FALLBACK,
 } from './nerd-bar.js';
 import './mobile_sky.js';
 
@@ -53,12 +53,10 @@ const cols = [];
 let activeCol = 0;
 let activeTarget = 'terminal';
 
+const MOBILE_APP_KEYS = ['terminal'];
+
 const COL_DEFS = [
   { col: 'terminal', apps: ['terminal'] },
-  { col: 'yazi', apps: ['yazi', 'fzf'] },
-  { col: 'pnana', apps: ['pnana', 'lazygit'] },
-  { col: 'btop', apps: ['btop'] },
-  { col: 'media', apps: ['glow', 'rig'] },
 ];
 
 function createAppCtx(app, w) {
@@ -185,10 +183,17 @@ let netInfo = null;
 let metricsState = { has: false, battery: null, cpu: null };
 
 function renderNet() {
-  const connected = netInfo ? Boolean(netInfo.connected) : Boolean(wifiLink && wifiLink.connected);
-  const connectivity = netInfo ? netConnectivity(netInfo) : 'full';
+  const st = netInfo;
+  const connected = st ? Boolean(st.connected) : Boolean(wifiLink && wifiLink.connected);
+  const connectivity = st ? netConnectivity(st) : 'full';
   $('.statusbar__nf', netSlot).textContent = barNetworkIcon(connected, connectivity);
-  netSlot.setAttribute('aria-label', connected ? '网络已连接' : '网络未连接');
+  netSlot.dataset.state = connected ? 'on' : 'off';
+  let label;
+  if (st) label = networkHeading(st);
+  else if (wifiLink && wifiLink.connected) label = wifiLink.ssid || 'Wi-Fi';
+  else label = wifiLink ? 'Wi-Fi 未连接' : '网络状态未知';
+  netSlot.setAttribute('aria-label', label);
+  netSlot.title = label;
 }
 
 function renderSysmon() {
@@ -196,11 +201,15 @@ function renderSysmon() {
   if (typeof pct === 'number' && Number.isFinite(pct)) {
     sysVal.hidden = false;
     sysVal.textContent = Math.round(pct) + '%';
+    sysSlot.dataset.state = 'on';
     sysSlot.setAttribute('aria-label', '系统资源 CPU ' + Math.round(pct) + '%');
+    sysSlot.title = 'CPU ' + Math.round(pct) + '%';
   } else {
     sysVal.hidden = true;
     sysVal.textContent = '';
+    sysSlot.dataset.state = 'unknown';
     sysSlot.setAttribute('aria-label', '系统资源');
+    sysSlot.title = '系统资源：暂无数据';
   }
 }
 
@@ -210,13 +219,17 @@ function renderBattery() {
     return;
   }
   batSlot.hidden = false;
+  batSlot.dataset.state = 'on';
   const battery = metricsState.battery;
   $('.statusbar__nf', batSlot).textContent = barBatteryIcon(battery) || NF_BATTERY_FALLBACK;
   if (!battery || battery.present === false) {
     batSlot.setAttribute('aria-label', '市电供电');
+    batSlot.title = '市电供电';
   } else {
     const pct = Math.round(Number(battery.percent) || 0);
-    batSlot.setAttribute('aria-label', battery.charging ? `充电中 ${pct}%` : `电池 ${pct}%`);
+    const label = battery.charging ? `充电中 ${pct}%` : `电池 ${pct}%`;
+    batSlot.setAttribute('aria-label', label);
+    batSlot.title = label;
   }
 }
 
@@ -236,9 +249,9 @@ function pullNet() {
     if (s.link !== undefined) wifiLink = s.link;
     renderNet();
   }).catch(() => {});
-  api.soft(api.netStatus({ ping: false })).then((st) => {
-    if (!st) return;
-    netInfo = st;
+  api.soft(api.netStatus({ ping: false })).then((body) => {
+    if (!body) return;
+    netInfo = body.status && typeof body.status === 'object' ? body.status : null;
     renderNet();
   }).catch(() => {});
 }
@@ -359,15 +372,11 @@ function toggleMod(name) {
 }
 
 function handleSuper(k) {
-  if (k === 't') {
-    const w = ensureWindow('terminal');
-    setActiveTarget('terminal');
-    scrollToCol(0);
-    if (w) flashWin(w.el);
-    return;
-  }
-  if (k === 'f') { openLauncher('yazi'); return; }
-  if (k === 's') { openLauncher('btop'); return; }
+  if (k !== 't') return;
+  const w = ensureWindow('terminal');
+  setActiveTarget('terminal');
+  scrollToCol(0);
+  if (w) flashWin(w.el);
 }
 
 function pressChar(ch) {
@@ -779,7 +788,10 @@ async function main() {
 
   const radioAudio = createRadioAudio();
   const radioMount = $('#statusbarRadio');
-  if (radioMount) radioMount.append(radioAudio.element);
+  if (radioMount) {
+    radioMount.append(radioAudio.element);
+    radioAudio.useVolumePanel();
+  }
 
   const [desktopMod, me] = await Promise.all([
     import('./desktop.js').catch((err) => {
@@ -790,7 +802,8 @@ async function main() {
     api.renewCsrf().catch(() => null),
   ]);
   session = { username: (me && me.username) || '本机', admin: me ? Boolean(me.admin) : true };
-  APPS = desktopMod && Array.isArray(desktopMod.APPS) ? desktopMod.APPS : [];
+  const loadedApps = desktopMod && Array.isArray(desktopMod.APPS) ? desktopMod.APPS : [];
+  APPS = loadedApps.filter((app) => MOBILE_APP_KEYS.includes(app.key));
 
   buildDesktop();
   buildLauncher();

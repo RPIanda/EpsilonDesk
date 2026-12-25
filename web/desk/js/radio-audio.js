@@ -9,11 +9,15 @@
      「电台音频」按钮时才在 click 回调里创建/恢复 AudioContext；
    - 断线自动重连（500ms 起，封顶 5s），重连后继续播新收到的实时 PCM；
    - 静音走 GainNode（不中断拉流），关闭则关 WebSocket + 停源 + 关 AudioContext；
-   - 不写 innerHTML / 内联样式 / 色值；UI 挂进岛顶栏右簇，不改终端布局。
+   - 不写 innerHTML / 内联样式 / 色值；UI 挂进岛顶栏右簇，不改终端布局；
+   - 移动端通过 useVolumePanel() 切成 Omarchy 同款音量槽：顶栏按钮显示
+     Nerd Font 音量字形并展开面板（主开关 + 输出百分比 + 0–100% 滑杆），
+     桌面端不调用该方法，保持原来的开关/静音两枚按钮。
    -------------------------------------------------------------------------- */
 
 import { h } from './dom.js';
 import { icon } from './icons.js';
+import { barVolumeIcon, volumeLevelName } from './nerd-bar.js';
 import {
   PcmFramer,
   normalizeAudioHello,
@@ -45,6 +49,7 @@ function glyph(name, fallback) {
 export function createRadioAudio() {
   let enabled = false;
   let muted = false;
+  let volume = 1;
   let state = 'off';
   let unavailable = false;
   let errorReason = '';
@@ -57,6 +62,14 @@ export function createRadioAudio() {
   let audioNodes = new Set();
   let reconnectTimer = null;
   let attempt = 0;
+  let volumeMode = false;
+  let panelOpen = false;
+  let panelEl = null;
+  let heroNfEl = null;
+  let levelEl = null;
+  let pctEl = null;
+  let sliderEl = null;
+  let switchEl = null;
 
   const toggleBtn = h('button.island__slot.radio-audio__btn', {
     type: 'button',
@@ -119,7 +132,12 @@ export function createRadioAudio() {
     toggleBtn.title = title;
     toggleBtn.setAttribute('aria-label', aria);
     toggleBtn.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-    toggleBtn.replaceChildren(glyph(next === 'off' ? 'music' : next === 'error' ? 'volume-x' : 'music', '♪'));
+    if (volumeMode) {
+      renderVolumeTrigger();
+      renderVolumePanel();
+    } else {
+      toggleBtn.replaceChildren(glyph(next === 'off' ? 'music' : next === 'error' ? 'volume-x' : 'music', '♪'));
+    }
   }
 
   function clearReconnect() {
@@ -171,9 +189,9 @@ export function createRadioAudio() {
     }
   }
 
-  function applyMuteGain() {
+  function applyGain() {
     if (!gain || !ctx) return;
-    const value = muted ? 0 : 1;
+    const value = muted ? 0 : volume;
     try {
       gain.gain.cancelScheduledValues(ctx.currentTime);
       gain.gain.setTargetAtTime(value, ctx.currentTime, 0.015);
@@ -185,7 +203,28 @@ export function createRadioAudio() {
   function setMuted(next) {
     muted = Boolean(next);
     renderMute();
-    applyMuteGain();
+    applyGain();
+    if (volumeMode) {
+      renderVolumeTrigger();
+      renderVolumePanel();
+    }
+  }
+
+  function clampVolume(next) {
+    const n = Number(next);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(1, Math.round(n * 20) / 20));
+  }
+
+  function setVolume(next) {
+    const v = clampVolume(next);
+    if (v === volume) return;
+    volume = v;
+    applyGain();
+    if (volumeMode) {
+      renderVolumeTrigger();
+      renderVolumePanel();
+    }
   }
 
   function scheduleReconnect() {
@@ -324,18 +363,18 @@ export function createRadioAudio() {
     unavailable = false;
     errorReason = '';
     attempt = 0;
-    muteBtn.hidden = false;
+    if (!volumeMode) muteBtn.hidden = false;
     renderMute();
     ctx = makeContext();                         // 必须在 click 手势同步栈里创建
     if (!ctx) {
       enabled = false;
-      muteBtn.hidden = true;
+      if (!volumeMode) muteBtn.hidden = true;
       errorReason = '浏览器不支持 Web Audio';
       setState('error');
       return;
     }
     gain = ctx.createGain();
-    gain.gain.value = muted ? 0 : 1;
+    gain.gain.value = muted ? 0 : volume;
     gain.connect(ctx.destination);
     resumeContext();
     nextTime = 0;
@@ -356,12 +395,16 @@ export function createRadioAudio() {
     framer = null;
     nextTime = 0;
     attempt = 0;
-    muteBtn.hidden = true;
+    if (!volumeMode) muteBtn.hidden = true;
     setState('off');
   }
 
   toggleBtn.addEventListener('click', (ev) => {
     ev.stopPropagation();
+    if (volumeMode) {
+      setPanelOpen(!panelOpen);
+      return;
+    }
     if (enabled) disable();
     else enable();
   });
@@ -395,19 +438,155 @@ export function createRadioAudio() {
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', onPageHide);
 
+  /* ---- 移动端音量槽（Omarchy audio 面板语义：音量图标 + 主开关 + 输出滑杆） ---- */
+  function nfGlyph(ch) {
+    return h('span.radio-audio__nf', { attrs: { 'aria-hidden': 'true' } }, ch);
+  }
+
+  function renderVolumeTrigger() {
+    if (!volumeMode) return;
+    const pct = Math.round(volume * 100);
+    const silent = muted || state === 'error';
+    toggleBtn.replaceChildren(nfGlyph(barVolumeIcon(volume, silent)));
+    const label = state === 'error'
+      ? '音频不可用'
+      : muted ? `音量：静音（${pct}%）` : `音量：${pct}%`;
+    toggleBtn.title = `${label}，点按打开音量面板`;
+    toggleBtn.setAttribute('aria-label', `${label}，点按打开音量面板`);
+    element.dataset.muted = muted ? 'true' : 'false';
+  }
+
+  function ensureVolumePanel() {
+    if (panelEl) return panelEl;
+    heroNfEl = h('span.radio-volume__hero-nf', { attrs: { 'aria-hidden': 'true' } });
+    levelEl = h('div.radio-volume__level');
+    pctEl = h('span.radio-volume__pct');
+    sliderEl = h('input.radio-volume__slider', {
+      type: 'range',
+      attrs: {
+        min: '0', max: '100', step: '5', value: String(Math.round(volume * 100)),
+        'aria-label': '输出音量',
+      },
+    });
+    switchEl = h('button.radio-volume__switch', {
+      type: 'button',
+      attrs: { role: 'switch', 'aria-checked': 'false', 'aria-label': '音频开关' },
+    }, h('span.radio-volume__thumb', { attrs: { 'aria-hidden': 'true' } }));
+    panelEl = h('div.radio-volume[hidden]', {
+      attrs: { id: 'radioVolumePanel', role: 'dialog', 'aria-label': '音量控制' },
+    },
+    h('div.radio-volume__hero', {},
+      heroNfEl,
+      h('div.radio-volume__hero-text', {},
+        h('div.radio-volume__title', {}, '音频'),
+        levelEl),
+      switchEl),
+    h('div.radio-volume__sep', { attrs: { 'aria-hidden': 'true' } }),
+    h('div.radio-volume__section', {},
+      h('div.radio-volume__row', {},
+        h('span.radio-volume__label', {}, '输出'),
+        pctEl),
+      sliderEl));
+    sliderEl.addEventListener('input', () => {
+      setVolume(Number(sliderEl.value) / 100);
+      if (!enabled && volume > 0) enable();
+      else resumeContext();
+    });
+    switchEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      toggleAudible();
+    });
+    element.append(panelEl);
+    return panelEl;
+  }
+
+  function renderVolumePanel() {
+    if (!panelEl) return;
+    heroNfEl.textContent = barVolumeIcon(volume, muted || state === 'error');
+    levelEl.textContent = state === 'error'
+      ? `音频不可用${errorReason ? `：${errorReason}` : ''}`
+      : !enabled ? '未开启' : volumeLevelName(volume, muted);
+    pctEl.textContent = Math.round(volume * 100) + '%';
+    sliderEl.value = String(Math.round(volume * 100));
+    const audible = enabled && !muted;
+    switchEl.dataset.checked = audible ? 'true' : 'false';
+    switchEl.setAttribute('aria-checked', audible ? 'true' : 'false');
+    const switchLabel = audible ? '静音' : (!enabled ? '开启音频' : '取消静音');
+    switchEl.setAttribute('aria-label', switchLabel);
+    switchEl.title = switchLabel;
+    panelEl.dataset.muted = muted ? 'true' : 'false';
+    panelEl.dataset.state = state;
+  }
+
+  function setPanelOpen(open) {
+    if (!volumeMode) return;
+    ensureVolumePanel();
+    panelOpen = Boolean(open);
+    panelEl.hidden = !panelOpen;
+    element.dataset.open = panelOpen ? 'true' : 'false';
+    toggleBtn.setAttribute('aria-expanded', panelOpen ? 'true' : 'false');
+    if (panelOpen) renderVolumePanel();
+  }
+
+  function toggleAudible() {
+    if (enabled && !muted) {
+      setMuted(true);
+      return;
+    }
+    if (muted) setMuted(false);
+    if (!enabled) enable();
+    else resumeContext();
+  }
+
+  const onDocPointerDown = (ev) => {
+    if (!panelOpen) return;
+    const t = ev.target;
+    if (t instanceof Node && (panelEl.contains(t) || toggleBtn.contains(t))) return;
+    setPanelOpen(false);
+  };
+  const onDocKeyDown = (ev) => {
+    if (!panelOpen || ev.key !== 'Escape') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    setPanelOpen(false);
+  };
+
+  function useVolumePanel() {
+    if (volumeMode) return;
+    volumeMode = true;
+    element.classList.add('radio-audio--volume');
+    ensureVolumePanel();
+    toggleBtn.setAttribute('aria-haspopup', 'dialog');
+    toggleBtn.setAttribute('aria-controls', 'radioVolumePanel');
+    toggleBtn.setAttribute('aria-expanded', 'false');
+    toggleBtn.removeAttribute('aria-pressed');
+    muteBtn.hidden = true;
+    element.dataset.open = 'false';
+    document.addEventListener('pointerdown', onDocPointerDown, true);
+    document.addEventListener('keydown', onDocKeyDown);
+    renderMute();
+    renderVolumeTrigger();
+    renderVolumePanel();
+  }
+
   renderMute();
   setState('off');
 
   return {
     element,
+    useVolumePanel,
     destroy() {
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('pointerdown', onDocPointerDown, true);
+      document.removeEventListener('keydown', onDocKeyDown);
       disable();
     },
     get enabled() { return enabled; },
     get muted() { return muted; },
+    get volume() { return volume; },
+    get panelOpen() { return panelOpen; },
     get state() { return state; },
   };
 }
