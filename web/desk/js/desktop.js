@@ -134,7 +134,7 @@ const shellApp = (command) => Object.assign(
   { command: String(command || '') },
 );
 
-const APPS = [
+export const APPS = [
   /* 2026-11-29 用户口径「原有的那些我们都删掉，包括 editor 啊，还有设置啊」＋
      批复「页签也删，一窗一 shell」：登记面只剩「裸 shell」一类窗——
      · 设置（settings.js 那一扇）与编辑器（editor.js）整族删除，桌面不再有它们的窗；

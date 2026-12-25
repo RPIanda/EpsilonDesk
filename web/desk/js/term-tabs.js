@@ -407,6 +407,14 @@ export function createTerminalTabs(main, ctx) {
       const tab = activeTab();
       return Boolean(tab?.panes[tab.activePane]?.inst?.stage?.(text));
     },
+    input(data) {
+      const tab = activeTab();
+      return Boolean(tab?.panes[tab.activePane]?.inst?.input?.(data));
+    },
+    metrics() {
+      const tab = activeTab();
+      return tab?.panes[tab.activePane]?.inst?.metrics?.() || null;
+    },
     /** 启动命令（TUI 框架，2026-11-16）：把一整行交给当前活动格子**真跑**。
      *  与 stage 的差别就一条：inject 发回车（term.js 的 inject，会话没开时
      *  它自己排队等 term.opened）。路由仍只在这一处，外面摸不到 pane。 */

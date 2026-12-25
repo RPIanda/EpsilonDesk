@@ -36,7 +36,7 @@ const COL_NAME = 'Session';
  *  桌面壳随开窗载荷递进来）；没有＝裸终端。窗内不提供任何命令输入格。 */
 export function createFullTerminal(main, ctx, opts = {}) {
   if (!ctx.isAdmin()) return createTerminal(main, ctx);
-  const bare = Boolean(opts.bare);
+  const bare = Boolean(opts.bare) || Boolean(ctx && ctx.mobile);
 
   main.dataset.flush = 'true';
 
@@ -263,6 +263,8 @@ export function createFullTerminal(main, ctx, opts = {}) {
   return {
     activate() { inner.activate?.(); },
     stage(text) { return Boolean(inner.stage?.(text)); },
+    input(data) { return Boolean(inner.input?.(data)); },
+    metrics() { return inner.metrics?.() || null; },
     /** 鸟瞰只读存活旗子（转 term-tabs 的同名口，理由见那边注释）。 */
     ready() { return Boolean(inner.ready?.()); },
     handoff(text) { return inner.handoff?.(text) || false; },

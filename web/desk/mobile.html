@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1b26">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="manifest" href="./manifest.json">
+  <title>EpsilonDesk · 移动端</title>
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/term-full.css">
+  <link rel="stylesheet" href="./css/ely-theme.css">
+  <link rel="stylesheet" href="./css/theme-package.css">
+  <link rel="stylesheet" href="./css/mobile.css">
+</head>
+<body>
+  <svg width="0" height="0" class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></g></symbol>
+      <symbol id="i-shift" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6"/><path d="m5 12 7-7 7 7"/></g></symbol>
+      <symbol id="i-caps" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 12 5-5 5 5"/><path d="m7 19 5-5 5 5"/></g></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="m18 9-6 6"/><path d="m12 9 6 6"/></g></symbol>
+      <symbol id="i-enter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></g></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></g></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><polyline points="5 12 12 5 19 12"/></g></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><polyline points="5 12 12 19 19 12"/></g></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><polyline points="12 5 19 12 12 19"/></g></symbol>
+    </defs>
+  </svg>
+
+  <div class="stage">
+    <div class="phone" id="phone">
+      <header class="statusbar" id="statusbar" aria-label="系统状态栏">
+        <div class="statusbar__center">
+          <span class="statusbar__clock" id="clock" role="timer" aria-label="时钟"></span>
+        </div>
+        <div class="statusbar__right">
+          <span class="statusbar__slot" data-slot="net" role="img" aria-label="网络状态">
+            <span class="statusbar__nf" aria-hidden="true">&#xF0202;</span>
+          </span>
+          <span class="statusbar__slot" data-slot="sysmon" role="img" aria-label="系统资源">
+            <span class="statusbar__nf" aria-hidden="true">&#xF0379;</span>
+            <span class="statusbar__slot-v" hidden></span>
+          </span>
+          <span class="statusbar__slot" data-slot="battery" role="img" aria-label="电池" hidden>
+            <span class="statusbar__nf" aria-hidden="true">&#xF0079;</span>
+          </span>
+        </div>
+      </header>
+
+      <section class="desk" id="desk" aria-label="EpsilonDesk 桌面">
+        <canvas class="sky" id="sky" aria-hidden="true"></canvas>
+        <canvas class="sky" id="skyTwinkle" aria-hidden="true"></canvas>
+        <div class="desk__shade" aria-hidden="true"></div>
+        <div class="niri" id="niri" role="group" aria-label="niri 滚动列：左右滑动切换列，点击邻列露出的一截聚焦"
+             data-active="0" data-active-col="terminal"></div>
+      </section>
+
+      <div class="touchbar" id="touchbar" data-mode="idle">
+        <button type="button" class="touchbar__brand" id="touchbarBrandBtn"
+                aria-label="应用排：点开列出所有应用" aria-expanded="false" aria-controls="launch"
+                title="eDesk · 点开/收起应用">
+          <img class="touchbar__logo" src="./assets/epsilon.svg" alt="" height="16" draggable="false">
+        </button>
+        <div class="touchbar__items" id="touchbarItems" role="group" aria-label="终端快捷键">
+          <button type="button" class="kb__key touchbar__item" data-act="esc" aria-label="Esc 取消当前输入">Esc</button>
+          <button type="button" class="kb__key touchbar__item" data-act="tab" aria-label="Tab 补全">Tab</button>
+          <button type="button" class="kb__key touchbar__item" data-act="ctrl" aria-label="Ctrl 修饰键" aria-pressed="false">Ctrl</button>
+          <button type="button" class="kb__key touchbar__item" data-act="alt" aria-label="Alt 修饰键" aria-pressed="false">Alt</button>
+          <button type="button" class="kb__key touchbar__item" data-act="super" aria-label="Super 修饰键" aria-pressed="false">Super</button>
+          <button type="button" class="kb__key touchbar__item" data-act="left" aria-label="光标左移"><svg class="ico" aria-hidden="true"><use href="#i-left"/></svg></button>
+          <button type="button" class="kb__key touchbar__item" data-act="up" aria-label="上一条历史命令"><svg class="ico" aria-hidden="true"><use href="#i-up"/></svg></button>
+          <button type="button" class="kb__key touchbar__item" data-act="down" aria-label="下一条历史命令"><svg class="ico" aria-hidden="true"><use href="#i-down"/></svg></button>
+          <button type="button" class="kb__key touchbar__item" data-act="right" aria-label="光标右移"><svg class="ico" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </div>
+        <div class="touchbar__launch" id="launch" data-mode="idle" data-tier="some" data-motion="full" data-exit="explode">
+          <div class="touchbar__zone" id="launchZone">
+            <div class="touchbar__rail" id="launchRail" role="listbox" aria-label="应用"></div>
+          </div>
+        </div>
+      </div>
+
+      <section class="keyboard" id="keyboard" aria-label="屏幕键盘">
+        <div class="kb__rows" id="kbRows"></div>
+        <div class="kb__home" aria-hidden="true"><i></i></div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module" src="./js/mobile.js"></script>
+</body>
+</html>

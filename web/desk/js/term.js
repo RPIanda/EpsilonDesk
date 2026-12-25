@@ -634,7 +634,7 @@ export function createTerminal(main, ctx) {
     /* 批册③：内嵌实例（编辑器面板）拿的是同一张接口，只是全是死口——
        非 admin 本来就没有会话可喂，宿主不必为两种返回形状各写一套分支。 */
     return {
-      activate() {}, inject: () => false, ready: () => false,
+      activate() {}, inject: () => false, input: () => false, ready: () => false,
       stage: () => false,
       metrics: () => ({ cols: 0, rows: 0, x: 0, y: 0, hist: 0, alt: false }),
       search: () => ({ open: false, query: '', total: 0, cur: -1 }),
@@ -2101,6 +2101,14 @@ export function createTerminal(main, ctx) {
   return {
     activate() { claim(); kbd.focus(); },
     inject,
+    input(data) {
+      if (dead || typeof data !== 'string' || !data) return false;
+      if (sid) { send(data); return true; }
+      waiters.push((id) => {
+        conn.sendTerm({ type: 'term.input', session_id: id, data });
+      });
+      return true;
+    },
     stage,
     clear,
     interrupt,

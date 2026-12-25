@@ -153,6 +153,37 @@ def _document(page: Path) -> web.Response:
     )
 
 
+_PHONE_UA_RE = re.compile(r"iPhone|iPod", re.I)
+_TABLET_UA_RE = re.compile(r"iPad|Tablet", re.I)
+_ANDROID_RE = re.compile(r"Android", re.I)
+_MOBILE_RE = re.compile(r"Mobile", re.I)
+
+
+def _device_of_ua(ua: str) -> str:
+    """与 web/desk/js/device.js 同一套手机/平板判定（服务端只用来分流手机）。"""
+    text = ua or ""
+    if _PHONE_UA_RE.search(text):
+        return "phone"
+    if _TABLET_UA_RE.search(text):
+        return "tablet"
+    if _ANDROID_RE.search(text):
+        return "phone" if _MOBILE_RE.search(text) else "tablet"
+    return "desktop"
+
+
+def _is_phone(request: web.Request) -> bool:
+    return _device_of_ua(request.headers.get("User-Agent", "")) == "phone"
+
+
+def _pick_document(request: web.Request, page: Path) -> Path:
+    """手机 UA 打开 index 文档时改送同目录的 mobile.html（不存在则原样）。"""
+    if page.name == "index.html" and _is_phone(request):
+        mobile = page.with_name("mobile.html")
+        if mobile.is_file():
+            return mobile
+    return page
+
+
 async def _index(request: web.Request) -> web.Response:
     root = request.app["ed_static_root"]
     page = root / "index.html"
@@ -160,7 +191,7 @@ async def _index(request: web.Request) -> web.Response:
         # v1 retired (2026-09-25); v2 renamed to desk (2026-10-03):
         # the panel lives in web/desk/. Send visitors there.
         raise web.HTTPFound("/desk/index.html")
-    return _document(page)
+    return _document(_pick_document(request, page))
 
 
 async def _asset(request: web.Request) -> web.Response:
@@ -181,8 +212,10 @@ async def _asset(request: web.Request) -> web.Response:
         # Without this the trailing-slash URL 404s -- aiohttp's add_static
         # does it, our hand-rolled router must too (kiosk opens /desk/).
         if candidate.is_dir() and (candidate / "index.html").is_file():
-            return _document(candidate / "index.html")
+            return _document(_pick_document(request, candidate / "index.html"))
         raise web.HTTPNotFound()
+    if candidate.name == "index.html":
+        candidate = _pick_document(request, candidate)
     kind = _CONTENT_TYPES.get(candidate.suffix.lower())
     headers = {"Content-Type": kind} if kind else {}
     headers["Cache-Control"] = _CACHE
