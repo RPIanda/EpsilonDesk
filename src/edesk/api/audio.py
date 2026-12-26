@@ -129,6 +129,8 @@ class AudioHub:
             self.config.fifo_path,
             self.config.chunk_bytes,
             publish,
+            sample_rate=self.config.sample_rate,
+            channels=self.config.channels,
         )
         try:
             source.start()

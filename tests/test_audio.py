@@ -10,9 +10,11 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -32,10 +34,178 @@ from edesk.api import create_app
 from edesk.api.audio import AUDIO_KEY, AudioClient, AudioHub
 from edesk.audit import AuditLog, NullSink
 from edesk.auth import LoginGuard, MockAuthBackend
+from edesk.backends.audio_fifo import FifoAudioSource
 from edesk.backends.metrics_mock import MockMetricsBackend
 from edesk.backends.net_mock import MockNetBackend
 from edesk.config import AudioConfig, default_config
 from edesk.session import SessionManager
+
+
+class _Collector:
+    """Thread-safe sink for paced FifoAudioSource chunks."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.chunks: list[bytes] = []
+        self.times: list[float] = []
+
+    def __call__(self, chunk: bytes) -> None:
+        with self.lock:
+            self.chunks.append(chunk)
+            self.times.append(time.monotonic())
+
+    @property
+    def data(self) -> bytes:
+        with self.lock:
+            return b"".join(self.chunks)
+
+    @property
+    def total(self) -> int:
+        with self.lock:
+            return sum(len(c) for c in self.chunks)
+
+    def wait_for(self, nbytes: int, timeout: float = 3.0) -> bool:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.total >= nbytes:
+                return True
+            time.sleep(0.01)
+        return False
+
+
+class FifoAudioSourceTest(unittest.TestCase):
+    """Reader/pacer behaviour without the HTTP stack.
+
+    Covers the failure modes that made rig radio go silent a few seconds in:
+    an untimed mpv blasting a burst, a writer restarting, and a wrapper that
+    unlinks/recreates the FIFO path.
+    """
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.fifo = self.root / "run" / "audio.fifo"
+
+    def _source(self, collector: _Collector, **kwargs) -> FifoAudioSource:
+        source = FifoAudioSource(
+            self.fifo, 8192, collector,
+            sample_rate=48000, channels=2, **kwargs,
+        )
+        source.start()
+        self.addCleanup(source.close)
+        return source
+
+    def _write(self, payload: bytes, timeout: float = 3.0) -> None:
+        outcome: dict[str, object] = {}
+
+        def run() -> None:
+            try:
+                fd = os.open(self.fifo, os.O_WRONLY)
+                try:
+                    view = memoryview(payload)
+                    while view:
+                        written = os.write(fd, view)
+                        view = view[written:]
+                finally:
+                    os.close(fd)
+                outcome["ok"] = True
+            except Exception as exc:  # noqa: BLE001 -- surfaced by assertion
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(timeout)
+        self.assertFalse(thread.is_alive(), "FIFO writer blocked")
+        self.assertNotIn("error", outcome, f"write failed: {outcome.get('error')!r}")
+
+    def test_reopens_after_writer_restart(self) -> None:
+        collector = _Collector()
+        self._source(collector)
+        p1 = b"\x01\x02\x03\x04" * 64
+        p2 = b"\x05\x06\x07\x08" * 64
+        self._write(p1)
+        self.assertTrue(collector.wait_for(len(p1)))
+        self._write(p2)
+        self.assertTrue(collector.wait_for(len(p1) + len(p2)))
+        self.assertEqual(collector.data, p1 + p2)
+
+    def test_reopens_when_path_is_replaced(self) -> None:
+        collector = _Collector()
+        source = self._source(collector)
+        p1 = b"\x01\x00\x02\x00" * 64
+        self._write(p1)
+        self.assertTrue(collector.wait_for(len(p1)))
+        os.unlink(self.fifo)
+        os.mkfifo(self.fifo, 0o660)
+        p2 = b"\x09\x00\x0a\x00" * 64
+        self._write(p2)
+        self.assertTrue(collector.wait_for(len(p1) + len(p2), timeout=3.0))
+        self.assertEqual(collector.data, p1 + p2)
+        self.assertGreaterEqual(source.reopen_count, 1)
+
+    def test_recovers_when_fd_becomes_unusable(self) -> None:
+        collector = _Collector()
+        source = self._source(collector)
+        p1 = b"\x01\x00\x02\x00" * 64
+        self._write(p1)
+        self.assertTrue(collector.wait_for(len(p1)))
+        old_fd = source._fd
+        self.assertIsNotNone(old_fd)
+        os.close(old_fd)
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and source.reopen_count < 1:
+            time.sleep(0.01)
+        self.assertGreaterEqual(source.reopen_count, 1,
+                                "reader must reopen the FIFO after fd failure")
+        p2 = b"\x07\x00\x08\x00" * 64
+        self._write(p2)
+        self.assertTrue(collector.wait_for(len(p1) + len(p2)))
+        self.assertEqual(collector.data, p1 + p2)
+
+    def test_burst_is_paced_to_realtime(self) -> None:
+        collector = _Collector()
+        self._source(collector, buffer_seconds=2.0)
+        total = 196608  # 1.024 s of 48 kHz stereo s16le, 24 exact 8 KiB chunks
+        payload = bytes((i * 7) & 0xFF for i in range(1024)) * (total // 1024)
+        started = time.monotonic()
+        self._write(payload)
+        self.assertTrue(collector.wait_for(total, timeout=3.0))
+        time.sleep(0.05)
+        self.assertEqual(collector.total, total)
+        self.assertEqual(collector.data, payload)
+        with collector.lock:
+            times = list(collector.times)
+            chunks = list(collector.chunks)
+        self.assertLess(times[0] - started, 0.3, "first chunk must not wait for a full buffer")
+        span = times[-1] - times[0]
+        self.assertGreaterEqual(span, 0.7, "a burst must be spread over ~realtime")
+        self.assertLessEqual(span, 1.7)
+        for chunk in chunks:
+            self.assertEqual(len(chunk) % 4, 0)
+            self.assertLessEqual(len(chunk), 8192)
+
+    def test_overflow_drops_oldest_whole_frames(self) -> None:
+        collector = _Collector()
+        source = self._source(collector, buffer_seconds=0.5)
+        frames = 48000  # 1 s, each frame encodes its own index
+        payload = b"".join(struct.pack("<I", i) for i in range(frames))
+        self._write(payload)
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            data = collector.data
+            if data and struct.unpack("<I", data[-4:])[0] == frames - 1:
+                break
+            time.sleep(0.02)
+        data = collector.data
+        self.assertGreater(source.dropped_bytes, 0)
+        self.assertEqual(len(data) % 4, 0)
+        self.assertGreaterEqual(len(data), 96000 - 8192)
+        self.assertLessEqual(len(data), 96000 + 2 * 8192)
+        self.assertEqual(struct.unpack("<I", data[-4:])[0], frames - 1)
+        for chunk in collector.chunks:
+            self.assertEqual(len(chunk) % 4, 0)
+            self.assertLessEqual(len(chunk), 8192)
 
 
 class _NullOps:
@@ -136,6 +306,20 @@ class AudioStackTest(unittest.IsolatedAsyncioTestCase):
                     break
                 await asyncio.sleep(0.01)
             self.assertEqual(app[AUDIO_KEY].client_count, 0)
+
+    async def test_fifo_path_replacement_keeps_streaming(self) -> None:
+        p1 = b"\x01\x00\x02\x00" * 128   # 512 bytes
+        p2 = b"\x03\x00\x04\x00" * 128
+        async with TestClient(TestServer(self._app())) as client:
+            async with client.ws_connect("/ws/audio") as ws:
+                hello = await ws.receive_json(timeout=3)
+                self.assertEqual(hello["type"], "audio.hello")
+                await asyncio.to_thread(self._write, p1)
+                await self._expect_audio(ws, p1)
+                os.unlink(self.fifo)
+                os.mkfifo(self.fifo, 0o660)
+                await asyncio.to_thread(self._write, p2)
+                await self._expect_audio(ws, p2)
 
     async def test_multiple_clients_and_reconnect(self) -> None:
         p1 = b"\x01\x00\x02\x00" * 128   # 512 bytes

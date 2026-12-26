@@ -152,6 +152,11 @@ assert.match(radio, /ev\.code === 4029/);
 assert.match(radio, /document\.hidden/);
 assert.match(radio, /MAX_LEAD_SECONDS/);
 assert.match(radio, /addEventListener\('pagehide'/);
+assert.match(radio, /onstatechange/);
+assert.match(radio, /active\.state === 'running'/);
+assert.match(radio, /addEventListener\('pointerdown', onGesture, true\)/);
+assert.match(radio, /addEventListener\('touchstart', onGesture/);
+assert.match(radio, /resumeContext\(\);\s*\/\//);
 assert.match(radio, /setState\('error'\)/);
 
 for (const [name, src] of [['radio-audio.js', radio], ['audio-pcm.js', pcm]]) {

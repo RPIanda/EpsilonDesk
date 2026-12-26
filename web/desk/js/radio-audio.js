@@ -313,7 +313,10 @@ export function createRadioAudio() {
   function handlePcm(data) {
     if (!enabled || !format || !framer) return;
     if (document.hidden) return;                 // 后台不积压，亮屏后重新收实时块
-    if (!ctx || ctx.state !== 'running') return; // 等用户手势恢复 AudioContext
+    if (!ctx || ctx.state !== 'running') {
+      resumeContext(); // 被系统打断/挂起时重试，任意用户手势也会兜底恢复
+      return;
+    }
     let chunk;
     if (data instanceof ArrayBuffer) chunk = new Uint8Array(data);
     else if (data && ArrayBuffer.isView(data)) {
@@ -373,6 +376,16 @@ export function createRadioAudio() {
       setState('error');
       return;
     }
+    const active = ctx;
+    active.onstatechange = () => {
+      if (ctx !== active) return;
+      if (active.state === 'running') {
+        if (framer) framer.reset();
+        nextTime = 0;
+      } else if (enabled) {
+        resumeContext(); // 中断结束后浏览器可直接恢复；拒绝则等下一次手势
+      }
+    };
     gain = ctx.createGain();
     gain.gain.value = muted ? 0 : volume;
     gain.connect(ctx.destination);
@@ -429,14 +442,22 @@ export function createRadioAudio() {
       return;
     }
     if (framer) framer.reset();
+    nextTime = 0;
     resumeContext();
   };
   const onPageHide = (ev) => {
     if (!ev.persisted) disable();
   };
+  const onGesture = () => {
+    if (!enabled) return;
+    if (ctx && ctx.state !== 'running') resumeContext();
+  };
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pointerdown', onGesture, true);
+  window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
+  window.addEventListener('keydown', onGesture, true);
 
   /* ---- 移动端音量槽（Omarchy audio 面板语义：音量图标 + 主开关 + 输出滑杆） ---- */
   function nfGlyph(ch) {
@@ -579,6 +600,9 @@ export function createRadioAudio() {
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('touchstart', onGesture, { capture: true, passive: true });
+      window.removeEventListener('keydown', onGesture, true);
       document.removeEventListener('pointerdown', onDocPointerDown, true);
       document.removeEventListener('keydown', onDocKeyDown);
       disable();
