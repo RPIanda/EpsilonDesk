@@ -1,21 +1,22 @@
 /* ============================================================================
-   edesk desk · radio-audio.css — rig 电台音频开关（顶栏右簇末尾）。
+   edesk desk · radio-audio.css — rig 电台音频（顶栏右簇末尾，三端同款）。
 
    只服务 web/desk/js/radio-audio.js 创建的 .radio-audio 一族：
-   - 开关/静音两枚按钮沿用 .island__slot 基类（无边框、透明底、继承字色）；
-   - 尺寸走顶栏唯一的 --bar-ico（16px），不改变现有网口/资源/电池槽的几何；
-   - 状态只用主题令牌：off 灰显、connecting/waiting 半亮、live 银白、error 红；
+   - 顶栏只留一枚白色 Nerd Font 音量字形，尺寸走顶栏统一口径 --bar-ico（16px），
+     不改变现有网口/资源/电池槽的几何与样式；
+   - 状态只用主题令牌：静音/错误用字形本身区分，live 用岛同款银白 accent；
+   - 音量面板沿用网口/系统资源下拉那一套：80% 透底、4px 圆角、细亮边、
+     浮动阴影、30ms 级紧凑排版；桌面/平板挂在岛顶栏下，手机挂在状态栏下；
    - [hidden] 必须显式 display:none，避免被 .radio-audio__btn 的 inline-flex 吞掉。
    ========================================================================== */
 
 .radio-audio {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
   flex: 0 0 auto;
 }
 
-/* 移动页状态栏左簇：移动页不加载 island.css，这里就地绑定同义令牌，
+/* 移动页状态栏右簇音量槽：移动页不加载 island.css，这里就地绑定同义令牌，
    颜色继承状态栏白色（currentColor），避免新增硬编码色值。 */
 .statusbar__radio {
   display: inline-flex;
@@ -23,14 +24,17 @@
   flex: 0 0 auto;
   --island-fg: currentColor;
   --island-accent: currentColor;
+  --shadow-float: 0 2px 8px color-mix(in srgb, var(--c-bg) 55%, transparent),
+    0 24px 64px color-mix(in srgb, var(--c-bg) 65%, transparent);
   --bar-ico: 1rem;
 }
 
 .statusbar__radio .radio-audio { gap: 0; }
 
+/* 手机状态栏四枚图标同尺寸同间距（16px 字形、4px 间隙），不再另起大一号按钮。 */
 .statusbar__radio .radio-audio__btn {
-  width: 1.375rem;
-  height: 1.375rem;
+  width: 1rem;
+  height: 1rem;
 }
 
 .radio-audio__btn {
@@ -39,34 +43,13 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--island-fg);
-  opacity: 0.55;
-  transition: color var(--dur-fast) var(--ease-out),
-              opacity var(--dur-fast) var(--ease-out);
+  color: var(--island-fg, var(--c-ink));
+  opacity: 1;
+  transition: color var(--dur-fast, 120ms) var(--ease-out, ease),
+              opacity var(--dur-fast, 120ms) var(--ease-out, ease);
 }
 
 .radio-audio__btn[hidden] { display: none; }
-
-/* island.css 的 .island__slot[data-state="off"] 会把子图标压到 .45；
-   本组状态统一由按钮 opacity 表达，避免两层透明度相乘过暗。 */
-.radio-audio__btn[data-state] .lucide,
-.radio-audio__btn[data-state] .radio-audio__glyph { opacity: 1; }
-
-.radio-audio__btn .lucide {
-  width: var(--bar-ico, 1rem);
-  height: var(--bar-ico, 1rem);
-  display: block;
-}
-
-.radio-audio__glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--bar-ico, 1rem);
-  height: var(--bar-ico, 1rem);
-  font-size: var(--text-xs);
-  line-height: 1;
-}
 
 .radio-audio__nf {
   display: inline-flex;
@@ -81,13 +64,14 @@
   font-size: var(--bar-ico, 1rem);
   line-height: 1;
   opacity: 1;
+  color: inherit;
 }
 
 .radio-audio__btn[data-state="connecting"],
 .radio-audio__btn[data-state="waiting"] { opacity: 0.78; }
 
 .radio-audio__btn[data-state="live"] {
-  color: var(--island-accent);
+  color: var(--island-accent, var(--c-ink));
   opacity: 1;
 }
 
@@ -96,60 +80,44 @@
   opacity: 0.92;
 }
 
-.radio-audio__mute { opacity: 0.85; }
-.radio-audio__mute[data-muted="true"] { opacity: 0.45; }
-
-/* 移动端音量槽：单枚 Nerd Font 音量字形 + Omarchy 同款音频面板。
-   桌面端不调用 useVolumePanel()，以下规则不命中桌面顶栏。 */
-.radio-audio--volume .radio-audio__btn {
-  opacity: 1;
-}
-
-.radio-audio--volume .radio-audio__btn[data-state="connecting"],
-.radio-audio--volume .radio-audio__btn[data-state="waiting"] { opacity: 0.78; }
-
-.radio-audio--volume .radio-audio__btn[data-state="live"] {
-  color: var(--island-accent);
-  opacity: 1;
-}
-
-.radio-audio--volume .radio-audio__btn[data-state="error"] {
-  color: var(--c-danger);
-  opacity: 0.92;
-}
-
 .radio-audio--volume[data-muted="true"] .radio-audio__btn { opacity: 0.65; }
-.radio-audio--volume[data-open="true"] .radio-audio__btn { opacity: 1; }
+.radio-audio--volume[data-open="true"] .radio-audio__btn {
+  color: var(--island-accent, var(--c-ink));
+  opacity: 1;
+}
 
+/* 音量面板：与网口/系统资源下拉同套（80% 透底、4px 圆角、细亮边、浮动阴影）。
+   桌面/平板挂在岛顶栏 pill 下，手机挂在状态栏下：两者都是 top:100% 右对齐。 */
 .radio-volume {
   position: absolute;
-  top: calc(var(--status-h, 30px) + 6px);
-  left: 8px;
-  z-index: 30;
+  top: 100%;
+  right: var(--sp-3, 0.75rem);
+  z-index: 4;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  width: min(17.5rem, calc(100vw - 16px));
+  gap: var(--sp-2, 0.5rem);
+  box-sizing: border-box;
+  width: min(20rem, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
-  padding: 12px 14px 14px;
-  border: 1px solid color-mix(in srgb, var(--c-accent) 30%, transparent);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--c-bg) 92%, transparent);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--c-bg) 70%, transparent),
-    inset 0 1px 0 color-mix(in srgb, var(--c-ink) 8%, transparent);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  color: var(--c-ink);
-  font-family: "JetBrainsMono Nerd Font", var(--font-mono);
+  padding: var(--sp-3, 0.75rem);
+  border: 1px solid color-mix(in srgb, var(--island-accent, var(--c-ink)) 14%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--island-bar-bg, var(--c-bg)) 80%, transparent);
+  box-shadow: var(--shadow-float);
+  color: var(--island-fg, var(--c-ink));
+  font-family: var(--font-body);
+  font-size: var(--text-xs, 0.6875rem);
   text-align: left;
 }
+
+.statusbar__radio .radio-volume { right: 8px; }
 
 .radio-volume[hidden] { display: none; }
 
 .radio-volume__hero {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-2, 0.5rem);
 }
 
 .radio-volume__hero-nf {
@@ -157,12 +125,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--c-ink) 8%, transparent);
-  font-size: 28px;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  font-family: "JetBrainsMono Nerd Font", var(--font-mono);
+  font-size: 26px;
   line-height: 1;
+  color: inherit;
 }
 
 .radio-volume__hero-text {
@@ -177,14 +146,16 @@
   font-size: var(--text-sm, 0.875rem);
   font-weight: 600;
   line-height: 1.3;
-  color: var(--c-ink);
+  color: inherit;
 }
 
 .radio-volume__level {
   overflow: hidden;
-  color: var(--c-muted);
-  font-size: var(--text-xs, 0.6875rem);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
   line-height: 1.4;
+  opacity: 0.72;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -192,65 +163,58 @@
 .radio-volume__switch {
   position: relative;
   flex: none;
-  width: 46px;
-  height: 26px;
-  border: 1px solid color-mix(in srgb, var(--c-muted) 32%, transparent);
+  width: 40px;
+  height: 22px;
+  border: 1px solid color-mix(in srgb, var(--island-fg, var(--c-ink)) 24%, transparent);
   border-radius: var(--radius-pill, 999px);
-  background: color-mix(in srgb, var(--c-muted) 22%, transparent);
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 10%, transparent);
   cursor: pointer;
   transition: background var(--dur-fast, 120ms) var(--ease-out, ease),
     border-color var(--dur-fast, 120ms) var(--ease-out, ease);
 }
 
 .radio-volume__switch[data-checked="true"] {
-  border-color: color-mix(in srgb, var(--c-accent) 85%, transparent);
-  background: color-mix(in srgb, var(--c-accent) 72%, transparent);
+  border-color: color-mix(in srgb, var(--island-accent, var(--c-ink)) 75%, transparent);
+  background: color-mix(in srgb, var(--island-accent, var(--c-ink)) 55%, transparent);
 }
 
 .radio-volume__thumb {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: var(--c-ink);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--c-bg) 70%, transparent);
+  background: var(--island-fg, var(--c-ink));
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--island-bar-bg, var(--c-bg)) 70%, transparent);
   transition: transform var(--dur-fast, 120ms) var(--ease-out, ease);
 }
 
 .radio-volume__switch[data-checked="true"] .radio-volume__thumb {
-  transform: translateX(20px);
-  background: var(--c-bg);
-}
-
-.radio-volume__sep {
-  height: 1px;
-  background: color-mix(in srgb, var(--c-muted) 18%, transparent);
+  transform: translateX(18px);
+  background: var(--island-bar-bg, var(--c-bg));
 }
 
 .radio-volume__section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--sp-1, 0.25rem);
 }
 
 .radio-volume__row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sp-2, 0.5rem);
 }
 
 .radio-volume__label {
-  color: var(--c-muted);
-  font-size: var(--text-xs, 0.6875rem);
-  letter-spacing: 0.04em;
+  opacity: 0.62;
+  letter-spacing: var(--ls-label, 0.08em);
 }
 
 .radio-volume__pct {
-  color: var(--c-ink);
-  font-size: var(--text-xs, 0.6875rem);
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -268,33 +232,33 @@
 .radio-volume__slider::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: var(--radius-pill, 999px);
-  background: color-mix(in srgb, var(--c-muted) 26%, transparent);
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 18%, transparent);
 }
 
 .radio-volume__slider::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -6px;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
   border: 0;
   border-radius: 50%;
-  background: var(--c-ink);
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--c-bg) 70%, transparent);
+  background: var(--island-fg, var(--c-ink));
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--island-bar-bg, var(--c-bg)) 70%, transparent);
 }
 
 .radio-volume__slider::-moz-range-track {
   height: 4px;
   border-radius: var(--radius-pill, 999px);
-  background: color-mix(in srgb, var(--c-muted) 26%, transparent);
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 18%, transparent);
 }
 
 .radio-volume__slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   border: 0;
   border-radius: 50%;
-  background: var(--c-ink);
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--c-bg) 70%, transparent);
+  background: var(--island-fg, var(--c-ink));
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--island-bar-bg, var(--c-bg)) 70%, transparent);
 }
 
 .radio-volume[data-muted="true"] .radio-volume__hero-nf,
@@ -309,7 +273,6 @@
 
 @media (hover: hover) {
   .radio-audio__btn:hover { opacity: 1; }
-  .radio-audio__mute[data-muted="true"]:hover { opacity: 0.8; }
 }
 
 .radio-audio__btn:focus-visible {

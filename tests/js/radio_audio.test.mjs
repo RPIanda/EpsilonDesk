@@ -144,8 +144,15 @@ assert.match(radio, /createBuffer\(format\.channels, frames, format\.sampleRate\
 assert.match(radio, /copyToChannel\(channels\[c\], c\)/);
 assert.match(radio, /createGain\(\)/);
 assert.match(radio, /setTargetAtTime/);
-assert.match(radio, /toggleBtn\.addEventListener\('click'/);
-assert.match(radio, /muteBtn\.addEventListener\('click'/);
+assert.match(radio, /toggleBtn\.addEventListener\('click', \(ev\) => \{\s*ev\.stopPropagation\(\);\s*setPanelOpen\(!panelOpen\);/);
+assert.match(radio, /h\('span\.radio-audio\.radio-audio--volume'/);
+assert.match(radio, /toggleBtn\.replaceChildren\(nfGlyph\(barVolumeIcon\(volume, silent\)\)\);/);
+assert.match(radio, /h\('div\.radio-volume\[hidden\]'/);
+assert.match(radio, /function toggleAudible\(\)/);
+assert.match(radio, /function useVolumePanel\(\)/);
+assert.match(radio, /ev\.key !== 'Escape'/);
+assert.match(radio, /document\.addEventListener\('pointerdown', onDocPointerDown, true\)/);
+assert.doesNotMatch(radio, /muteBtn|volumeMode|radio-audio__mute/, '三端统一音量槽后不得保留旧桌面双按钮分支');
 assert.match(radio, /RECONNECT_BASE_MS = 500/);
 assert.match(radio, /RECONNECT_MAX_MS = 5000/);
 assert.match(radio, /ev\.code === 4029/);
@@ -167,10 +174,11 @@ for (const [name, src] of [['radio-audio.js', radio], ['audio-pcm.js', pcm]]) {
 
 assert.match(main, /import \{ createRadioAudio \} from '\.\/radio-audio\.js';/);
 assert.match(main, /const radioAudio = createRadioAudio\(\);/);
+assert.match(main, /radioAudio\.useVolumePanel\(\);/);
 assert.match(main, /island\?\.setBarExtra\?\.\(radioAudio\.element\);/);
 assert.match(mobile, /import \{ createRadioAudio \} from '\.\/radio-audio\.js';/);
 assert.match(mobile, /const radioAudio = createRadioAudio\(\);/);
-assert.match(mobile, /radioMount\.append\(radioAudio\.element\);/);
+assert.match(mobile, /radioMount\.append\(radioAudio\.element\);\s*radioAudio\.useVolumePanel\(\);/);
 assert.match(island, /barRight\.replaceChildren\(wifiSlot, sysmonSlot, batterySlot\);\s*if \(barExtra\) barRight\.appendChild\(barExtra\);/);
 assert.match(island, /function setBarExtra\(node\)/);
 assert.match(island, /setBarExtra,/);
@@ -180,13 +188,32 @@ assert.ok(html.indexOf('./css/radio-audio.css') > html.indexOf('./css/island.css
   'radio-audio.css 必须排在 island.css 之后');
 assert.match(mobileHtml, /id="statusbarRadio"/);
 assert.match(mobileHtml, /<link rel="stylesheet" href="\.\/css\/radio-audio\.css">/);
+{
+  const right = mobileHtml.match(/<div class="statusbar__right">([\s\S]*?)<\/div>/);
+  assert.ok(right, 'mobile.html 必须有 statusbar__right 右簇');
+  const slots = ['data-slot="net"', 'data-slot="sysmon"', 'data-slot="battery"', 'id="statusbarRadio"'];
+  const pos = slots.map((needle) => right[1].indexOf(needle));
+  assert.ok(pos.every((i) => i >= 0), '右簇必须同时包含网口/系统资源/电池/音量四槽');
+  assert.deepEqual(pos, [...pos].sort((a, b) => a - b), '手机顶栏右簇顺序必须是 网口→系统资源→电池→音量');
+  assert.ok(mobileHtml.indexOf('id="statusbarRadio"') > mobileHtml.indexOf('class="statusbar__right"'),
+    '音量槽必须挂在右簇，不能再留在左侧');
+}
 assert.match(css, /\.statusbar__radio \{/);
-assert.match(css, /\.statusbar__radio \.radio-audio__btn/);
+assert.match(css, /--bar-ico: 1rem;/);
+assert.match(css, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 1rem;[\s\S]*?height: 1rem;/);
 
 assert.match(css, /\.radio-audio__btn\[hidden\] \{ display: none; \}/);
 assert.match(css, /\.radio-audio__btn\[data-state="live"\]/);
 assert.match(css, /\.radio-audio__btn\[data-state="error"\]/);
-assert.match(css, /\.radio-audio__mute\[data-muted="true"\]/);
+assert.match(css, /\.radio-audio--volume\[data-muted="true"\]/);
+assert.match(css, /\.radio-audio--volume\[data-open="true"\] \.radio-audio__btn/);
+assert.match(css, /\.radio-volume \{[\s\S]*?position: absolute;[\s\S]*?top: 100%;/);
+assert.match(css, /\.radio-volume \{[\s\S]*?background: color-mix\(in srgb, var\(--island-bar-bg, var\(--c-bg\)\) 80%, transparent\);/,
+  '音量面板必须与网口/资源面板同套 80% 透底');
+assert.match(css, /\.radio-volume \{[\s\S]*?border-radius: 4px;/,
+  '音量面板圆角必须与网口/资源面板一致为 4px');
+assert.match(css, /\.radio-volume \{[\s\S]*?box-shadow: var\(--shadow-float\);/);
+assert.doesNotMatch(css, /\.radio-audio__mute/, '旧桌面静音按钮样式必须删除');
 assert.match(css, /var\(--bar-ico/);
 assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/, '新 CSS 禁止硬编码色值');
 

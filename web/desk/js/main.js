@@ -104,6 +104,7 @@ async function main() {
   island = createIsland();   // 出厂即顶栏形态（见 island.js 构造末尾），这一句之后
                              // 右上角再不存在「先画胶囊、再被顶栏盖掉」的那一帧
   const radioAudio = createRadioAudio();
+  radioAudio.useVolumePanel();
   island?.setBarExtra?.(radioAudio.element);
   attachGoodbye();
   // 会话被服务端注销：不再赶人回登录页（登录屏已退役），重载本页拿一条新会话。

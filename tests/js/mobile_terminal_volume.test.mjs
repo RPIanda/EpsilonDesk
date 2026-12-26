@@ -48,12 +48,24 @@ assert.match(radio, /useVolumePanel,/);
 assert.match(mobile, /radioMount\.append\(radioAudio\.element\);\s*radioAudio\.useVolumePanel\(\);/);
 assert.match(mobileHtml, /id="statusbarRadio" role="group" aria-label="音量"/);
 
-/* 桌面端不切音量槽：island/main 不调用 useVolumePanel，桌面按钮行为保持原样。 */
+/* 三端统一音量槽：手机/平板/桌面都走 useVolumePanel，只留音量图标 + 同套面板。 */
 assert.doesNotMatch(desktop, /useVolumePanel/);
-assert.doesNotMatch(main, /useVolumePanel/);
+assert.match(main, /radioAudio\.useVolumePanel\(\);/);
 assert.doesNotMatch(island, /useVolumePanel/);
-assert.match(radio, /toggleBtn\.addEventListener\('click', \(ev\) => \{[\s\S]*?if \(volumeMode\) \{[\s\S]*?setPanelOpen\(!panelOpen\);/);
-assert.match(radio, /if \(enabled\) disable\(\);\s*else enable\(\);/);
+assert.match(radio, /toggleBtn\.addEventListener\('click', \(ev\) => \{\s*ev\.stopPropagation\(\);\s*setPanelOpen\(!panelOpen\);/);
+assert.doesNotMatch(radio, /if \(volumeMode\)|if \(enabled\) disable\(\);\s*else enable\(\);/);
+assert.doesNotMatch(radio, /muteBtn|radio-audio__mute/);
+{
+  const right = mobileHtml.match(/<div class="statusbar__right">([\s\S]*?)<\/div>/);
+  assert.ok(right, 'mobile.html 必须有 statusbar__right');
+  const order = ['data-slot="net"', 'data-slot="sysmon"', 'data-slot="battery"', 'id="statusbarRadio"']
+    .map((needle) => right[1].indexOf(needle));
+  assert.ok(order.every((i) => i >= 0), '右簇必须包含网口/系统资源/电池/音量四槽');
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), '右簇顺序必须是 网口→系统资源→电池→音量');
+  assert.ok(mobileHtml.indexOf('id="statusbarRadio"') > mobileHtml.indexOf('class="statusbar__right"'),
+    '音量槽必须在顶栏右簇内');
+}
+assert.doesNotMatch(mobile, /statusbarRadio[^\n]*statusbar__center/);
 
 /* ---- 4. 顶栏紧凑间距 + 面板样式（只用主题 token/color-mix，无硬编码色值） */
 assert.match(mobileCss, /\.statusbar \{[\s\S]*?gap: 4px;[\s\S]*?padding: 0 8px;/);
@@ -61,9 +73,16 @@ assert.match(mobileCss, /\.statusbar__clock \{[\s\S]*?padding: 0 4px;/);
 assert.match(mobileCss, /\.statusbar__right \{ display: inline-flex; align-items: center; gap: 4px;/);
 assert.match(mobileCss, /\.statusbar__slot \{[\s\S]*?gap: 2px;/);
 assert.match(radioCss, /\.statusbar__radio \.radio-audio \{ gap: 0; \}/);
-assert.match(radioCss, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 1\.375rem;[\s\S]*?height: 1\.375rem;/);
+assert.match(radioCss, /\.statusbar__radio \{[\s\S]*?--bar-ico: 1rem;/);
+assert.match(radioCss, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 1rem;[\s\S]*?height: 1rem;/);
 assert.match(radioCss, /\.radio-audio__nf \{[\s\S]*?font-family: "JetBrainsMono Nerd Font"/);
-assert.match(radioCss, /\.radio-volume \{[\s\S]*?position: absolute;/);
+assert.match(radioCss, /\.radio-audio__nf \{[\s\S]*?font-size: var\(--bar-ico, 1rem\);/);
+assert.match(radioCss, /\.radio-volume \{[\s\S]*?position: absolute;[\s\S]*?top: 100%;/);
+assert.match(radioCss, /\.radio-volume \{[\s\S]*?background: color-mix\(in srgb, var\(--island-bar-bg, var\(--c-bg\)\) 80%, transparent\);/,
+  '手机音量面板必须与网口/资源面板同套 80% 透底');
+assert.match(radioCss, /\.radio-volume \{[\s\S]*?border-radius: 4px;/);
+assert.match(radioCss, /\.radio-volume \{[\s\S]*?box-shadow: var\(--shadow-float\);/);
+assert.match(radioCss, /\.statusbar__radio \.radio-volume \{ right: 8px; \}/);
 assert.match(radioCss, /\.radio-volume\[hidden\] \{ display: none; \}/);
 assert.match(radioCss, /\.radio-volume__switch\[data-checked="true"\]/);
 assert.match(radioCss, /\.radio-volume__slider::-webkit-slider-thumb/);
