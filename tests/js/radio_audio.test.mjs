@@ -146,10 +146,14 @@ assert.match(radio, /createGain\(\)/);
 assert.match(radio, /setTargetAtTime/);
 assert.match(radio, /toggleBtn\.addEventListener\('click', \(ev\) => \{\s*ev\.stopPropagation\(\);\s*setPanelOpen\(!panelOpen\);/);
 assert.match(radio, /h\('span\.radio-audio\.radio-audio--volume'/);
-assert.match(radio, /toggleBtn\.replaceChildren\(nfGlyph\(barVolumeIcon\(volume, silent\)\)\);/);
+assert.match(radio, /toggleBtn\.replaceChildren\(nfGlyph\(barVolumeIcon\(volume, state === 'error'\)\)\);/);
 assert.match(radio, /h\('div\.radio-volume\[hidden\]'/);
-assert.match(radio, /function toggleAudible\(\)/);
+assert.match(radio, /h\('div\.radio-volume__hero'/);
+assert.match(radio, /h\('div\.radio-volume__title', \{\}, 'Audio'\)/);
+assert.match(radio, /h\('input\.radio-volume__slider'/);
 assert.match(radio, /function useVolumePanel\(\)/);
+assert.doesNotMatch(radio, /toggleAudible|switchEl|levelEl|pctEl|volumeLevelName/,
+  '音量面板精简后只保留 Audio 标题 + 一枚滑杆');
 assert.match(radio, /ev\.key !== 'Escape'/);
 assert.match(radio, /document\.addEventListener\('pointerdown', onDocPointerDown, true\)/);
 assert.doesNotMatch(radio, /muteBtn|volumeMode|radio-audio__mute/, '三端统一音量槽后不得保留旧桌面双按钮分支');
@@ -205,8 +209,12 @@ assert.match(css, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 1rem;[
 assert.match(css, /\.radio-audio__btn\[hidden\] \{ display: none; \}/);
 assert.match(css, /\.radio-audio__btn\[data-state="live"\]/);
 assert.match(css, /\.radio-audio__btn\[data-state="error"\]/);
-assert.match(css, /\.radio-audio--volume\[data-muted="true"\]/);
 assert.match(css, /\.radio-audio--volume\[data-open="true"\] \.radio-audio__btn/);
+assert.match(css, /\.radio-volume__title \{/);
+assert.match(css, /\.radio-volume__slider::-webkit-slider-thumb/);
+assert.doesNotMatch(css, /\.radio-volume__(?:switch|thumb|level|pct|hero-text|section|row|label)/,
+  '精简面板不得保留开关/档位/输入输出样式');
+assert.doesNotMatch(css, /\[data-muted/, '面板已无静音状态');
 assert.match(css, /\.radio-volume \{[\s\S]*?position: absolute;[\s\S]*?top: 100%;/);
 assert.match(css, /\.radio-volume \{[\s\S]*?background: color-mix\(in srgb, var\(--island-bar-bg, var\(--c-bg\)\) 80%, transparent\);/,
   '音量面板必须与网口/资源面板同套 80% 透底');

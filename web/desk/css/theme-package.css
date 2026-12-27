@@ -10,8 +10,10 @@
    · **色与壁纸挂 html[data-ely-theme="<id>"]**——<html> 上那枚属性由服务端随文档发出
      （api/static.py），所以壳、终端、每个 app 窗口、窗口标题吃到的是同一次指针。
    · **壁纸两种来源**——pixel-night-skyline 由本脚本生成 SVG，走 .desk__wall::before；
-     photo 只引用 assets 下已有的照片，让 index.html 的 .desk__wall-img 保持可见，
-     不再额外生成一层伪元素（避免两张壁纸叠着）。
+     photo 只引用 assets 下已有的照片，不再额外生成一层伪元素（避免两张壁纸叠着）。
+     2026-12-27 起桌面/平板壁纸层改挂手机同款像素星空画布（mobile_sky.js），
+     index.html 不再渲染 .desk__wall-img；照片资产与主题声明保留存档（回对见
+     check_wallpaper_assets）。
    本档在 ely-theme.css **之后**加载：同特异度后者胜，包里的基色覆盖 vendored 那族，
    ely-theme.css 里那族 color-mix 派生色会随之自动重算（自定义属性在用时展开）。 */
 
@@ -105,9 +107,9 @@ html[data-ely-theme="tokyo-night"] {
      主题才生效的字体变量」，整桌面那一份字体层在上面的 :root 段里。 */
   --theme-wallpaper: url('../assets/wallpaper-liftoff-dusk.webp');
 }
-/* 照片壁纸：主题包只声明资产，真正铺图的是 index.html 的 .desk__wall-img。
-   这里不生成 ::before（否则两张壁纸叠着），也不把 <img> 隐藏；cover/居中
-   沿用 desktop.css，image-rendering 明确按回平滑缩放。 */
+/* 照片壁纸：主题包只声明资产；2026-12-27 起桌面/平板壁纸层改挂像素星空
+   画布（index.html #desk-wall 的 #sky/#skyTwinkle），不再渲染 .desk__wall-img。
+   下面保留 <img> 落点存在时的原绑定（cover/居中、image-rendering: auto）。 */
 html[data-ely-theme="tokyo-night"] .desk__wall-img {
   visibility: visible;
   object-fit: cover;

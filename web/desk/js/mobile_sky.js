@@ -1,4 +1,4 @@
-/* 星空壁纸：自原型抽取（程序化像素星空 + 星云 + 闪烁）。 */
+/* 星空壁纸：自原型抽取（程序化像素星空 + 星云 + 闪烁），手机/桌面共用。 */
 const $ = (sel, root = document) => root.querySelector(sel);
 
   /* ---------------- starry sky (procedural pixel art) ---------------- */
@@ -35,9 +35,10 @@ const $ = (sel, root = document) => root.querySelector(sel);
   }
 
   const sky = (() => {
-    const desk = $('#desk');
     const c1 = $('#sky');
     const c2 = $('#skyTwinkle');
+    const desk = $('#desk') || (c1 && c1.parentElement);
+    if (!c1 || !c2 || !desk) return { start() {} };
     const PIX = 3;
     const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
     const NEB = [

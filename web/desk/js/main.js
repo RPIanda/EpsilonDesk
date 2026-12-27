@@ -25,6 +25,7 @@ import { initDefaultFullscreen } from './fullscreen.js';
 import { createIsland } from './island.js';
 import { applyDevice } from './device.js';
 import { createRadioAudio } from './radio-audio.js';
+import './mobile_sky.js';
 
 const root = document.documentElement;
 

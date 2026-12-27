@@ -209,11 +209,13 @@ class ColorQuality(unittest.TestCase):
         self.assertFalse(used - allowed, f"壁纸里出现包外颜色：{sorted(used - allowed)}")
         self.assertIn(p.roles["background"], used, "壁纸没用包里的底色，说明它没跟着 token 走")
 
-    def test_photo_wallpaper_is_the_single_visible_layer(self):
-        """默认壁纸是 2560×1440 照片：主题声明、静态 <img>、磁盘资产三者一致。
+    def test_photo_wallpaper_asset_retained_behind_shared_pixel_sky(self):
+        """默认主题仍声明 2560×1440 照片并存档；桌面可见壁纸改为三端共用像素星空。
 
-        photo 不再生成 ::before，也不隐藏 .desk__wall-img；否则两张壁纸会叠着。
-        同时钉住旧像素 SVG 还在仓库里（用户要求保留，不参与默认主题）。
+        photo 不生成 ::before；2026-12-27 用户口径「把壁纸也换成那个像素星空壁纸」后，
+        index.html 的 #desk-wall 改挂 #sky / #skyTwinkle / .desk__shade 画布
+        （mobile_sky.js 绘制），不再渲染 <img class="desk__wall-img">。这里钉住
+        主题声明、生成 CSS、照片资产与页面壁纸落点都还在，旧像素 SVG 仍存档。
         """
         p = pkg()
         self.assertEqual(p.wallpaper["style"], gen.PHOTO_STYLE)
@@ -228,12 +230,20 @@ class ColorQuality(unittest.TestCase):
         self.assertIn("url('../assets/wallpaper-liftoff-dusk.webp')", block)
         self.assertNotIn(".desk__wall::before", block, "photo 不应再生成伪元素壁纸")
         self.assertNotIn(".desk__wall-img { visibility: hidden; }", block,
-                         "photo 不应把唯一的 <img> 壁纸隐藏")
+                         "photo 不应把主题声明的壁纸隐藏")
         self.assertIn('html[data-ely-theme="tokyo-night"] .desk__wall-img {', block)
         self.assertIn("visibility: visible;", block)
         self.assertIn("image-rendering: auto;", block)
         self.assertTrue((gen.THEMES_DIR / p.id / "wallpaper-tokyo-night.svg").is_file(),
                         "旧的像素 SVG 被删了；用户要求保留存档")
+
+        html = (_ROOT / "web" / "desk" / "index.html").read_text(encoding="utf-8")
+        wall = re.search(r'<div[^>]*id="desk-wall"[^>]*>([\s\S]*?)</div>', html)
+        self.assertIsNotNone(wall, "index.html 缺 #desk-wall 壁纸层")
+        body = wall.group(1)
+        for needle in ('id="sky"', 'id="skyTwinkle"', 'class="desk__shade"'):
+            self.assertIn(needle, body, f"桌面壁纸层缺像素星空元素 {needle}")
+        self.assertNotIn("desk__wall-img", body, "桌面壁纸层已换成像素星空，不再放照片 <img>")
 
 
 @unittest.skipUnless(HAVE_FONTS, "这台机器没装 fontTools，度量与文件指纹交给另一条门（--check）")
