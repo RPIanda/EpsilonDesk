@@ -946,8 +946,8 @@ html[data-view="app"][data-desk-layout="ubuntu"] #island-root { display: none; }
    文档自己列出的备选「在岛内用名称文字临时替换该图标本身」，不遮终端也不出屏。
    ========================================================================== */
 .island {
-  --bar-h: 28px;              /* 顶栏整体放大一档，方便平板触摸（参考图 28px 条高） */
-  --bar-hit: 28px;            /* 热区跟条同高，图标槽位同宽 28px */
+  --bar-h: 24px;              /* 顶栏比上一版 28px 收回一档 */
+  --bar-hit: 28px;            /* 触摸热区保持 28px，不随视觉高度缩回 20px */
   --island-accent: #e6e9f0;   /* 激活基准银白：搜索泛光 / 焦点描边 / 选中同用一枚 */
   --island-bar-bg: #000;      /* 纯黑与终端融合，不借 --sbar-bg 那层玻璃 */
 }
@@ -1040,7 +1040,7 @@ html[data-view="app"] .island--bar .island__pill {
    assets/epsilon.svg（261×201 的 crispEdges 像素件，透明底）。它比宽于高（1.3:1），
    方档会横向压掉三成，用户看过对照页后拍板**等比**：高度仍走 --bar-ico（16px），
    宽度交给图自己的比例（实测约 21px）。条上其余图标仍按 16×16，总口径不动。 */
-.island--bar { --bar-ico: 24px; }
+.island--bar { --bar-ico: 20px; }
 .island--bar .island__brand svg,
 .island--bar .island__right .island__slot svg {
   width: var(--bar-ico);
@@ -1058,8 +1058,8 @@ html[data-view="app"] .island--bar .island__pill {
   filter: brightness(0) invert(1);
 }
 /* 顶栏右侧四槽的白色线性字形：槽位方档仍走 --bar-ico 保对齐。
-   --bar-ico 24px 时各 Nerd Font 字形墨迹约 14–15px（网口/显示器/电池+闪电/喇叭同级），
-   与参考图顶栏图标大小观感一致；字体/字重不变（仍 400），白色线性风格。 */
+   --bar-ico 20px 时各 Nerd Font 字形墨迹约 11–12px（网口/显示器/电池+闪电/喇叭同级），
+   比上一版 24px 收一档；字体/字重不变（仍 400），白色线性风格。 */
 .island--bar .island__nf {
   display: inline-flex;
   align-items: center;
@@ -1093,7 +1093,7 @@ html[data-view="app"] .island--bar .island__pill {
      BOXING 的数字是比例宽度（'1' 0.201em 对 '5' 0.403em，且无 tnum 特性），
      所以分钟换档时字串会宽窄呼吸——先照实装，真机量出摆幅再决定要不要补格。 */
   font-family: "BOXING", "Chakra Petch", var(--font-mono);
-  font-size: 13px;
+  font-size: 12px;
   letter-spacing: var(--ls-label);
   cursor: pointer;
 }

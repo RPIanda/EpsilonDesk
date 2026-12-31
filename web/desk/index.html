@@ -86,20 +86,18 @@
            image-rendering 保持 auto。旧的 wallpaper-tokyo-night.svg 留在 assets
            里存档，不再被默认主题引用。
 
-           2026-12-27 用户口径「把壁纸也换成那个像素星空壁纸，X2 那里的」：
-           桌面/平板与手机端统一，改为静态画布 + mobile_sky.js 程序化像素星空
-           （#sky / #skyTwinkle 两层 + .desk__shade 暗角，和 mobile.html 同款）；
-           照片壁纸 <img> 与旧 SVG 都留在 assets 存档，不再上屏。
+           2026-12-27 曾把桌面/平板壁纸层换成 mobile_sky.js 程序化画布；
+           2026-12-31 用户指认壁纸是像素星云（README 截图同款），三端恢复为
+           assets/wallpaper-pixel-nebula.png 这张静态图，火箭照片留在 assets 存档。
 
-           静态声明在此，是为了画布随文档挂载、手机/桌面共用同一套绘制脚本。
+           静态声明在此，是为了图片随文档一起开始解码，进桌面不闪纸底。
            desktop.js 装配时把它留在 .desk 的底、桌面表之前（见 host.replaceChildren）。
            它是 .desk__surface 的兄弟而非子孙——规格说明 v1.0 第六章要求 Overview 里
            「桌面壁纸留在其后且不动」，桌面表将来被 transform 也只带走窗口与图标层。
-           纯装饰：aria-hidden，读数器不念；铺法/裁切/z 序全在 desktop.css。 -->
+           纯装饰：alt 空 + aria-hidden，读数器不念；铺法/裁切/z 序全在 desktop.css。 -->
       <div id="desk-wall" class="desk__wall" aria-hidden="true">
-        <canvas class="sky" id="sky"></canvas>
-        <canvas class="sky" id="skyTwinkle"></canvas>
-        <div class="desk__shade"></div>
+        <img class="desk__wall-img" src="./assets/wallpaper-pixel-nebula.png"
+             alt="" decoding="async" draggable="false">
       </div>
     </section>
 

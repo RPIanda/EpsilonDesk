@@ -8,13 +8,13 @@
 
 **一份 JSON 是唯一真值。** 改一个 token（例：roles.background 从 #1A1B26 改成别的）再跑一次，
 下面四处同时变——这就是用户那条验收「改一个 token 三处同步」的机验版（photo 壁纸是既有
-照片，只有色/尺寸元数据，不随 token 重画；pixel 包连壁纸一起换底）：
+静态图，只有色/尺寸元数据，不随 token 重画；pixel 包连壁纸一起换底）：
 
 1. ``web/desk/css/theme-package.css``            CSS 变量（--ely-* / --t-0..15 / --theme-* / --term-font-*）+ @font-face + 壁纸绑定
 2. ``assets/themes/<id>/xterm-theme.json``        xterm.js 的 ``ITheme`` 形状（给外部消费者，本仓终端不依赖它）
 3. ``assets/themes/<id>/code-server-colors.json`` VS Code ``workbench.colorCustomizations``（同上，本仓没接 code-server）
 4. ``assets/<wallpaper.file>``                    壁纸——pixel-night-skyline 由本脚本画 SVG（只用同一族色）；
-   photo 引用 assets 下已有的照片，不复制、不重编码，也不生成第二层
+   photo 引用 assets 下已有的静态图，不复制、不重编码，也不生成第二层
 
 字体口径（Monocraft 主 + Sarasa Mono SC 中文/表格线回退）的关键是 ``size-adjust``：
 Monocraft 一格 = 720/1080 = 0.6667em，Sarasa 一格 = 500/1000 = 0.5em。回退字体原样进格子时，
@@ -75,10 +75,10 @@ HEAD = """/* 生成物，别手改：python scripts/gen_theme_package.py
    · **色与壁纸挂 html[data-ely-theme="<id>"]**——<html> 上那枚属性由服务端随文档发出
      （api/static.py），所以壳、终端、每个 app 窗口、窗口标题吃到的是同一次指针。
    · **壁纸两种来源**——pixel-night-skyline 由本脚本生成 SVG，走 .desk__wall::before；
-     photo 只引用 assets 下已有的照片，不再额外生成一层伪元素（避免两张壁纸叠着）。
-     2026-12-27 起桌面/平板壁纸层改挂手机同款像素星空画布（mobile_sky.js），
-     index.html 不再渲染 .desk__wall-img；照片资产与主题声明保留存档（回对见
-     check_wallpaper_assets）。
+     photo 只引用 assets 下已有的静态图，不再额外生成一层伪元素（避免两张壁纸叠着）。
+     默认主题 Tokyo Night 绑定 wallpaper-pixel-nebula.png（1440×810 像素星云），
+     桌面/平板与手机端都由页面里的 .desk__wall-img 渲染（回对见 check_wallpaper_assets）；
+     火箭照片 wallpaper-liftoff-dusk.webp 留在 assets 存档。
    本档在 ely-theme.css **之后**加载：同特异度后者胜，包里的基色覆盖 vendored 那族，
    ely-theme.css 里那族 color-mix 派生色会随之自动重算（自定义属性在用时展开）。 */
 """
@@ -208,9 +208,9 @@ def css_block(pkg: tp.Package) -> str:
     ]
     if pkg.wallpaper["style"] == PHOTO_STYLE:
         lines += [
-            "/* 照片壁纸：主题包只声明资产；2026-12-27 起桌面/平板壁纸层改挂像素星空",
-            "   画布（index.html #desk-wall 的 #sky/#skyTwinkle），不再渲染 .desk__wall-img。",
-            "   下面保留 <img> 落点存在时的原绑定（cover/居中、image-rendering: auto）。 */",
+            "/* 静态图壁纸：主题包只声明资产；真正铺图的是 index.html / mobile.html 的",
+            "   .desk__wall-img（桌面/平板在 #desk-wall，手机在 #desk）。",
+            "   这里保留 <img> 落点存在时的原绑定（cover/居中、image-rendering: auto）。 */",
             f"{sel} .desk__wall-img {{",
             "  visibility: visible;",
             "  object-fit: cover;",
@@ -491,38 +491,33 @@ def outputs(pkgs: list[tp.Package]) -> dict[Path, str]:
 
 
 def check_wallpaper_assets(pkgs: list[tp.Package]) -> list[str]:
-    """照片壁纸必须真的在 assets 下，且 index.html 的壁纸层有明确落点。
+    """静态图壁纸必须真的在 assets 下，且两份页面壁纸层都指向声明的那张。
 
     像素包由 outputs() 逐字节回对；photo 包是既有资产，生成器不重写它，所以这里单独
-    钉住「主题声明 ↔ 页面壁纸层 ↔ 磁盘文件」三者一致：页面若仍渲染 <img>，src 必须
-    指向声明的那张；2026-12-27 起桌面/平板改用三端共用的像素星空画布，则
-    #desk-wall 里必须备齐 #sky / #skyTwinkle / .desk__shade，避免照片 B 或壁纸层
-    整个静默消失这种漂移。
+    钉住「主题声明 ↔ 桌面/手机壁纸层 ↔ 磁盘文件」三者一致：桌面/平板 index.html 与
+    手机 mobile.html 的 .desk__wall-img 的 src 都必须指向 theme.json 声明的那张，
+    避免壁纸层静默消失或换图后两边漂移。
     """
     bad: list[str] = []
     index = INDEX_HTML.read_text(encoding="utf-8")
+    mobile = (INDEX_HTML.parent / "mobile.html").read_text(encoding="utf-8")
     for pkg in pkgs:
         if pkg.wallpaper["style"] != PHOTO_STYLE:
             continue
         rel = str(pkg.wallpaper["file"])
         f = ASSETS_DIR / rel
         if not f.is_file():
-            bad.append(f"FAIL 缺照片壁纸 {f.relative_to(ROOT)}（{pkg.id} 的 wallpaper.file）")
+            bad.append(f"FAIL 缺静态壁纸 {f.relative_to(ROOT)}（{pkg.id} 的 wallpaper.file）")
         elif f.stat().st_size < 1024:
-            bad.append(f"FAIL 照片壁纸过小 {f.relative_to(ROOT)} = {f.stat().st_size} B，像没下载完")
-        m = re.search(r'<img[^>]*class="desk__wall-img"[^>]*src="([^"]+)"', index, re.S)
-        if m is None:
-            wall = re.search(r'<div[^>]*id="desk-wall"[^>]*>([\s\S]*?)</div>', index)
-            body = wall.group(1) if wall else ""
-            missing = [n for n in ('id="sky"', 'id="skyTwinkle"', 'class="desk__shade"')
-                       if n not in body]
-            if missing:
-                bad.append("FAIL index.html 既没有 <img class=\"desk__wall-img\">，"
-                           f"#desk-wall 也缺像素星空层 {', '.join(missing)}，壁纸没有落点")
-            continue
+            bad.append(f"FAIL 静态壁纸过小 {f.relative_to(ROOT)} = {f.stat().st_size} B，像没下载完")
         want = f"./assets/{rel}"
-        if m.group(1) != want:
-            bad.append(f"FAIL index.html 的壁纸 src={m.group(1)!r}，与 {pkg.id} 声明的 {want!r} 不一致")
+        for name, text in (("index.html", index), ("mobile.html", mobile)):
+            m = re.search(r'<img[^>]*class="desk__wall-img"[^>]*src="([^"]+)"', text, re.S)
+            if m is None:
+                bad.append(f"FAIL {name} 缺 <img class=\"desk__wall-img\">，壁纸没有落点")
+            elif m.group(1) != want:
+                bad.append(f"FAIL {name} 的壁纸 src={m.group(1)!r}，"
+                           f"与 {pkg.id} 声明的 {want!r} 不一致")
     return bad
 
 

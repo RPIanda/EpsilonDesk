@@ -10,10 +10,10 @@
    · **色与壁纸挂 html[data-ely-theme="<id>"]**——<html> 上那枚属性由服务端随文档发出
      （api/static.py），所以壳、终端、每个 app 窗口、窗口标题吃到的是同一次指针。
    · **壁纸两种来源**——pixel-night-skyline 由本脚本生成 SVG，走 .desk__wall::before；
-     photo 只引用 assets 下已有的照片，不再额外生成一层伪元素（避免两张壁纸叠着）。
-     2026-12-27 起桌面/平板壁纸层改挂手机同款像素星空画布（mobile_sky.js），
-     index.html 不再渲染 .desk__wall-img；照片资产与主题声明保留存档（回对见
-     check_wallpaper_assets）。
+     photo 只引用 assets 下已有的静态图，不再额外生成一层伪元素（避免两张壁纸叠着）。
+     默认主题 Tokyo Night 绑定 wallpaper-pixel-nebula.png（1440×810 像素星云），
+     桌面/平板与手机端都由页面里的 .desk__wall-img 渲染（回对见 check_wallpaper_assets）；
+     火箭照片 wallpaper-liftoff-dusk.webp 留在 assets 存档。
    本档在 ely-theme.css **之后**加载：同特异度后者胜，包里的基色覆盖 vendored 那族，
    ely-theme.css 里那族 color-mix 派生色会随之自动重算（自定义属性在用时展开）。 */
 
@@ -105,11 +105,11 @@ html[data-ely-theme="tokyo-night"] {
   --theme-grid-scale: 133.3333%;
   /* 这一段只有色与壁纸。字体不在这儿：2026-12-12 用户口径「不要保留只有某个
      主题才生效的字体变量」，整桌面那一份字体层在上面的 :root 段里。 */
-  --theme-wallpaper: url('../assets/wallpaper-liftoff-dusk.webp');
+  --theme-wallpaper: url('../assets/wallpaper-pixel-nebula.png');
 }
-/* 照片壁纸：主题包只声明资产；2026-12-27 起桌面/平板壁纸层改挂像素星空
-   画布（index.html #desk-wall 的 #sky/#skyTwinkle），不再渲染 .desk__wall-img。
-   下面保留 <img> 落点存在时的原绑定（cover/居中、image-rendering: auto）。 */
+/* 静态图壁纸：主题包只声明资产；真正铺图的是 index.html / mobile.html 的
+   .desk__wall-img（桌面/平板在 #desk-wall，手机在 #desk）。
+   这里保留 <img> 落点存在时的原绑定（cover/居中、image-rendering: auto）。 */
 html[data-ely-theme="tokyo-night"] .desk__wall-img {
   visibility: visible;
   object-fit: cover;

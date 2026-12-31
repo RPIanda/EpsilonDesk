@@ -11,10 +11,12 @@
    - 关闭则关 WebSocket + 停源 + 关 AudioContext；音量只走 GainNode（不中断拉流）；
    - 不写 innerHTML / 内联样式 / 色值；UI 挂进岛顶栏右簇，不改终端布局；
    - 三端统一走 useVolumePanel()：顶栏只留一枚白色 Nerd Font 音量字形，
-     点开音量面板（Omarchy audio 面板的 header 与 INPUT 区：喇叭图标、Audio 标题、
-     大写音量档位副标题、方块滑动开关；下方 INPUT 标签、百分比、音量滑杆与
-     level bar，不保留其它区块）。面板观感与网口/系统资源/电池面板同套
-     （80% 透底、4px 圆角、细亮边、浮动阴影）。
+     点开音量面板（Omarchy audio 面板的 header：喇叭图标、Audio 标题、
+     大写音量档位副标题、右上角方块滑动开关；下方 OUTPUT 与 INPUT 两段：
+     标签、百分比、细滑杆，INPUT 还带 level bar，不保留 SOURCES 与设备列表）。
+     两根滑杆与百分比都联动同一个输出音量（GainNode）。
+     面板底/圆角/浮动阴影沿用网口/系统资源/电池面板同套（80% 透底、4px 圆角），
+     描边按参考图走 2px 主题蓝边。
    -------------------------------------------------------------------------- */
 
 import { h } from './dom.js';
@@ -64,9 +66,7 @@ export function createRadioAudio() {
   let heroNfEl = null;
   let heroSubEl = null;
   let toggleEl = null;
-  let percentEl = null;
-  let sliderBgEl = null;
-  let sliderEl = null;
+  let volumeBlocks = [];
   let meterEl = null;
   let peak = 0;
   let peakTimer = null;
@@ -456,7 +456,7 @@ export function createRadioAudio() {
   window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
   window.addEventListener('keydown', onGesture, true);
 
-  /* ---- 音量槽（Omarchy audio 面板：header + INPUT 区滑块） ---- */
+  /* ---- 音量槽（Omarchy audio 面板：header + OUTPUT/INPUT 两段滑块） ---- */
   function renderVolumeTrigger() {
     const pct = Math.round(volume * 100);
     toggleBtn.replaceChildren(nfGlyph(barVolumeIcon(volume, muted || state === 'error')));
@@ -468,8 +468,41 @@ export function createRadioAudio() {
     toggleBtn.setAttribute('aria-label', `${label}，点按打开音量面板`);
   }
 
+  function makeVolumeBlock(label) {
+    const pct = Math.round(volume * 100);
+    const percentEl = h('span.radio-volume__percent', {}, `${pct}%`);
+    const sliderBgEl = h('progress.radio-volume__slider-bg', {
+      attrs: { min: '0', max: '100', value: String(pct), 'aria-hidden': 'true' },
+    });
+    const sliderEl = h('input.radio-volume__slider', {
+      type: 'range',
+      attrs: {
+        min: '0', max: '100', step: '5', value: String(pct),
+        'aria-label': `${label} 音量`,
+      },
+    });
+    sliderEl.addEventListener('input', () => {
+      setVolume(Number(sliderEl.value) / 100);
+      if (muted && volume > 0) setMuted(false);
+      if (!enabled) {
+        if (volume > 0) enable();
+      } else {
+        resumeContext();
+      }
+    });
+    volumeBlocks.push({ percentEl, sliderBgEl, sliderEl });
+    return h('div.radio-volume__block', { dataset: { block: label.toLowerCase() } },
+      h('div.radio-volume__block-head', {},
+        h('span.radio-volume__block-label', {}, label),
+        percentEl),
+      h('div.radio-volume__track', {},
+        sliderBgEl,
+        sliderEl));
+  }
+
   function ensureVolumePanel() {
     if (panelEl) return panelEl;
+    volumeBlocks = [];
     heroNfEl = h('span.radio-volume__hero-nf', { attrs: { 'aria-hidden': 'true' } });
     heroSubEl = h('span.radio-volume__hero-sub');
     toggleEl = h('button.radio-volume__toggle', {
@@ -477,20 +510,12 @@ export function createRadioAudio() {
       dataset: { on: 'true' },
       attrs: { role: 'switch', 'aria-checked': 'true', 'aria-label': '音频开关', title: '静音' },
     }, h('i.radio-volume__toggle-knob', { attrs: { 'aria-hidden': 'true' } }));
-    percentEl = h('span.radio-volume__percent', {}, '100%');
-    sliderBgEl = h('progress.radio-volume__slider-bg', {
-      attrs: { min: '0', max: '100', value: String(Math.round(volume * 100)), 'aria-hidden': 'true' },
-    });
-    sliderEl = h('input.radio-volume__slider', {
-      type: 'range',
-      attrs: {
-        min: '0', max: '100', step: '5', value: String(Math.round(volume * 100)),
-        'aria-label': '音量',
-      },
-    });
     meterEl = h('progress.radio-volume__meter', {
       attrs: { min: '0', max: '100', value: '0', 'aria-label': '输出电平' },
     });
+    const outputBlock = makeVolumeBlock('OUTPUT');
+    const inputBlock = makeVolumeBlock('INPUT');
+    inputBlock.append(meterEl);
     panelEl = h('div.radio-volume[hidden]', {
       attrs: { id: 'radioVolumePanel', role: 'dialog', 'aria-label': '音量控制' },
     },
@@ -501,27 +526,13 @@ export function createRadioAudio() {
         heroSubEl),
       toggleEl),
     h('hr.radio-volume__rule'),
-    h('div.radio-volume__block', {},
-      h('div.radio-volume__block-head', {},
-        h('span.radio-volume__block-label', {}, 'INPUT'),
-        percentEl),
-      h('div.radio-volume__track', {},
-        sliderBgEl,
-        sliderEl),
-      meterEl));
+    outputBlock,
+    h('hr.radio-volume__rule'),
+    inputBlock);
     toggleEl.addEventListener('click', (ev) => {
       ev.preventDefault();
       ev.stopPropagation();
       setMuted(!muted);
-    });
-    sliderEl.addEventListener('input', () => {
-      setVolume(Number(sliderEl.value) / 100);
-      if (muted && volume > 0) setMuted(false);
-      if (!enabled) {
-        if (volume > 0) enable();
-      } else {
-        resumeContext();
-      }
     });
     document.addEventListener('pointerdown', onDocPointerDown, true);
     document.addEventListener('keydown', onDocKeyDown);
@@ -534,10 +545,12 @@ export function createRadioAudio() {
     const pct = Math.round(volume * 100);
     heroNfEl.textContent = barVolumeIcon(volume, muted || state === 'error');
     heroSubEl.textContent = volumeLevelNameEn(volume, muted).toUpperCase();
-    percentEl.textContent = `${pct}%`;
-    sliderEl.value = String(pct);
-    sliderEl.setAttribute('aria-valuetext', muted ? `${pct}%（已静音）` : `${pct}%`);
-    sliderBgEl.value = String(pct);
+    for (const block of volumeBlocks) {
+      block.percentEl.textContent = `${pct}%`;
+      block.sliderEl.value = String(pct);
+      block.sliderEl.setAttribute('aria-valuetext', muted ? `${pct}%（已静音）` : `${pct}%`);
+      block.sliderBgEl.value = String(pct);
+    }
     toggleEl.setAttribute('aria-checked', String(!muted));
     toggleEl.dataset.on = muted ? 'false' : 'true';
     toggleEl.title = muted ? '取消静音' : '静音';

@@ -157,8 +157,14 @@ assert.match(radio, /h\('button\.radio-volume__toggle'[\s\S]*?role: 'switch'[\s\
 assert.match(radio, /h\('progress\.radio-volume__slider-bg',[\s\S]*?min: '0', max: '100'/);
 assert.match(radio, /h\('input\.radio-volume__slider',\s*\{[\s\S]*?min: '0', max: '100', step: '5'/);
 assert.match(radio, /h\('progress\.radio-volume__meter',[\s\S]*?min: '0', max: '100'/);
-assert.match(radio, /h\('span\.radio-volume__block-label', \{\}, 'INPUT'\)/);
-assert.match(radio, /percentEl\.textContent = `\$\{pct\}%`;/);
+assert.match(radio, /function makeVolumeBlock\(label\)/);
+assert.match(radio, /h\('span\.radio-volume__block-label', \{\}, label\)/);
+assert.match(radio, /makeVolumeBlock\('OUTPUT'\)/);
+assert.match(radio, /makeVolumeBlock\('INPUT'\)/);
+assert.match(radio, /for \(const block of volumeBlocks\)/);
+assert.match(radio, /block\.percentEl\.textContent = `\$\{pct\}%`;/);
+assert.match(radio, /block\.sliderEl\.value = String\(pct\);/);
+assert.match(radio, /block\.sliderBgEl\.value = String\(pct\);/);
 assert.match(radio, /toggleEl\.addEventListener\('click',[\s\S]*?setMuted\(!muted\);/);
 assert.match(radio, /function setMuted\(next\)/);
 assert.match(radio, /const target = muted \? 0 : volume;/);
@@ -167,9 +173,9 @@ assert.match(radio, /sliderEl\.addEventListener\('input',[\s\S]*?setVolume\(Numb
 assert.match(radio, /if \(muted && volume > 0\) setMuted\(false\);/);
 assert.match(radio, /function useVolumePanel\(\)/);
 assert.doesNotMatch(radio, /toggleAudible|switchEl|levelEl|pctEl|muteBtn|volumeMode|radio-audio__mute/,
-  '音量面板只保留 header 与 INPUT 区，不回到旧开关/静音按钮分支');
-assert.doesNotMatch(radio, /'OUTPUT'|'SOURCES'|radio-volume__(?:devices|sources|output)/,
-  '音量面板不得出现 OUTPUT / SOURCES / 设备列表');
+  '音量面板只保留 header 与 OUTPUT/INPUT 滑块，不回到旧开关/静音按钮分支');
+assert.doesNotMatch(radio, /'SOURCES'|radio-volume__(?:devices|sources)/,
+  '音量面板不得出现 SOURCES / 设备列表');
 assert.match(radio, /ev\.key !== 'Escape'/);
 assert.match(radio, /document\.addEventListener\('pointerdown', onDocPointerDown, true\)/);
 assert.match(radio, /RECONNECT_BASE_MS = 500/);
@@ -218,8 +224,8 @@ assert.match(mobileHtml, /<link rel="stylesheet" href="\.\/css\/radio-audio\.css
     '音量槽必须挂在右簇，不能再留在左侧');
 }
 assert.match(css, /\.statusbar__radio \{/);
-assert.match(css, /--bar-ico: 22px;/);
-assert.match(css, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 30px;[\s\S]*?height: var\(--status-h, 36px\);/);
+assert.match(css, /--bar-ico: 20px;/);
+assert.match(css, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 30px;[\s\S]*?height: var\(--status-h, 32px\);/);
 
 assert.match(css, /\.radio-audio__btn\[hidden\] \{ display: none; \}/);
 assert.match(css, /\.radio-audio__btn\[data-state="live"\]/);
@@ -227,17 +233,20 @@ assert.match(css, /\.radio-audio__btn\[data-state="error"\]/);
 assert.match(css, /\.radio-audio--volume\[data-open="true"\] \.radio-audio__btn/);
 assert.match(css, /\.radio-volume__title \{/);
 assert.match(css, /\.radio-volume__hero-sub \{/);
-assert.match(css, /\.radio-volume__toggle \{[\s\S]*?width: 29px;[\s\S]*?height: 15px;/);
-assert.match(css, /\.radio-volume__toggle\[data-on="true"\] \.radio-volume__toggle-knob \{[\s\S]*?left: 16px;/);
+assert.match(css, /\.radio-volume__toggle \{[\s\S]*?width: 42px;[\s\S]*?height: 22px;/);
+assert.match(css, /\.radio-volume__toggle-knob \{[\s\S]*?width: 16px;[\s\S]*?height: 16px;/);
+assert.match(css, /\.radio-volume__toggle\[data-on="true"\] \.radio-volume__toggle-knob \{[\s\S]*?left: 23px;/);
 assert.match(css, /\.radio-volume__rule \{/);
 assert.match(css, /\.radio-volume__block-label \{/);
 assert.match(css, /\.radio-volume__percent \{/);
 assert.match(css, /\.radio-volume__slider-bg::-webkit-progress-value/);
 assert.match(css, /\.radio-volume__meter::-webkit-progress-value/);
-assert.match(css, /\.radio-volume__slider::-webkit-slider-thumb/);
+assert.match(css, /\.radio-volume__slider::-webkit-slider-thumb \{[\s\S]*?width: 10px;[\s\S]*?height: 10px;/);
 assert.match(css, /\.radio-volume\[data-muted="true"\]/);
-assert.doesNotMatch(css, /\.radio-volume__(?:devices|sources|output)/,
-  '面板不得保留设备列表 / 输出 / 音源区样式');
+assert.match(css, /border: 2px solid var\(--theme-blue, var\(--island-accent, var\(--c-ink\)\)\);/,
+  '音量面板描边对齐参考图的 2px 主题蓝边');
+assert.doesNotMatch(css, /\.radio-volume__(?:devices|sources)/,
+  '面板不得保留设备列表 / 音源区样式');
 assert.match(css, /\.radio-volume \{[\s\S]*?position: absolute;[\s\S]*?top: 100%;/);
 assert.match(css, /\.radio-volume \{[\s\S]*?background: color-mix\(in srgb, var\(--island-bar-bg, var\(--c-bg\)\) 80%, transparent\);/,
   '音量面板必须与网口/资源面板同套 80% 透底');

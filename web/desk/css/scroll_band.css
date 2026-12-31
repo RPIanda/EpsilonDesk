@@ -245,10 +245,10 @@ html[data-viewport="compact"] .desk__surface .band__track .window[data-active="f
    这样的话就可以增加窗口的面积」。切换程序改点左右两侧留出来的那截邻窗
    （上面 [data-active="false"] 的悬停描边就是它的读数），键盘等价照旧。 */
 
-/* ---- 壁纸层：照片按平滑缩放，不继承像素画口径 --------------------------
+/* ---- 壁纸层：像素星云按平滑缩放，不继承像素画口径 ----------------------
    desktop.css 的 .desk__wall-img 已不再设 image-rendering: pixelated（默认壁纸
-   是 2560×1440 火箭照片）；这里仍用带 id 的更长选择器显式钉住 auto，防止后续
-   样式误把 nearest 加回照片壁纸。 */
+   是 1440×810 的像素星云图，原图自带抗锯齿颗粒）；这里仍用带 id 的更长选择器
+   显式钉住 auto，防止后续样式误把 nearest 加回壁纸层。 */
 #desk-wall .desk__wall-img { image-rendering: auto; }
 
 /* ---- 顶栏「网络」那颗降级成只读状态牌 ---------------------------------

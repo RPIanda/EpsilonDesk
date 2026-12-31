@@ -43,9 +43,9 @@
   },
 
   "wallpaper": {
-    "file": "wallpaper-liftoff-dusk.webp",
+    "file": "wallpaper-pixel-nebula.png",
     "style": "photo",
-    "width": 2560,
-    "height": 1440
+    "width": 1440,
+    "height": 810
   }
 }

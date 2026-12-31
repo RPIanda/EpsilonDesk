@@ -33,7 +33,7 @@ assert.match(mobile, /barBatteryIcon\(battery\)/);
 assert.match(mobile, /batSlot\.dataset\.state = 'on';/);
 assert.match(mobile, /const label = battery\.charging \? `充电中 \$\{pct\}%` : `电池 \$\{pct\}%`;/);
 
-/* ---- 3. 移动端音量槽：Nerd Font 字形 + Omarchy header / INPUT 面板 ------ */
+/* ---- 3. 移动端音量槽：Nerd Font 字形 + Omarchy header / OUTPUT+INPUT 面板 ------ */
 assert.match(radio, /import \{ barVolumeIcon, volumeLevelNameEn \} from '\.\/nerd-bar\.js';/);
 assert.match(radio, /h\('span\.radio-audio__nf'/);
 assert.match(radio, /toggleBtn\.replaceChildren\(nfGlyph\(barVolumeIcon\(volume, muted \|\| state === 'error'\)\)\);/);
@@ -41,7 +41,9 @@ assert.match(radio, /h\('div\.radio-volume\[hidden\]'/);
 assert.match(radio, /h\('div\.radio-volume__title', \{\}, 'Audio'\)/);
 assert.match(radio, /h\('span\.radio-volume__hero-sub'\)/);
 assert.match(radio, /h\('button\.radio-volume__toggle'[\s\S]*?role: 'switch'/);
-assert.match(radio, /h\('span\.radio-volume__block-label', \{\}, 'INPUT'\)/);
+assert.match(radio, /makeVolumeBlock\('OUTPUT'\)/);
+assert.match(radio, /makeVolumeBlock\('INPUT'\)/);
+assert.match(radio, /h\('span\.radio-volume__block-label', \{\}, label\)/);
 assert.match(radio, /h\('input\.radio-volume__slider',\s*\{[\s\S]*?min: '0', max: '100', step: '5'/);
 assert.match(radio, /h\('progress\.radio-volume__slider-bg'/);
 assert.match(radio, /h\('progress\.radio-volume__meter'/);
@@ -51,7 +53,7 @@ assert.match(radio, /function useVolumePanel\(\)/);
 assert.match(radio, /useVolumePanel,/);
 assert.doesNotMatch(radio, /switchEl|toggleAudible|levelEl|pctEl|radio-volume__(?:switch|level|pct|hero-text|row|label|section)/,
   '音量面板不回到旧开关/档位/设备列表结构');
-assert.doesNotMatch(radio, /'OUTPUT'|'SOURCES'/);
+assert.doesNotMatch(radio, /'SOURCES'|radio-volume__(?:devices|sources)/);
 assert.match(mobile, /radioMount\.append\(radioAudio\.element\);\s*radioAudio\.useVolumePanel\(\);/);
 assert.match(mobileHtml, /id="statusbarRadio" role="group" aria-label="音量"/);
 
@@ -79,9 +81,21 @@ assert.match(mobileCss, /\.statusbar \{[\s\S]*?gap: 4px;[\s\S]*?padding: 0 8px;/
 assert.match(mobileCss, /\.statusbar__clock \{[\s\S]*?padding: 0 4px;/);
 assert.match(mobileCss, /\.statusbar__right \{ display: inline-flex; align-items: center; gap: 4px;/);
 assert.match(mobileCss, /\.statusbar__slot \{[\s\S]*?gap: 2px;/);
+assert.match(mobileCss, /--status-h: 32px;/);
+{
+  const slotBlock = mobileCss.match(/^\.statusbar__slot \{[^}]*\}/m);
+  assert.ok(slotBlock, '缺 .statusbar__slot 样式块');
+  assert.match(slotBlock[0], /min-width: 30px;/, '手机槽位触摸热区宽度保持 30px');
+  assert.match(slotBlock[0], /height: var\(--status-h\);/, '手机槽位触摸热区高度跟随状态栏 32px');
+  const nfBlock = mobileCss.match(/^\.statusbar__nf \{[^}]*\}/m);
+  assert.ok(nfBlock, '缺 .statusbar__nf 样式块');
+  assert.match(nfBlock[0], /width: 20px;/);
+  assert.match(nfBlock[0], /height: 20px;/);
+  assert.match(nfBlock[0], /font-size: 20px;/);
+}
 assert.match(radioCss, /\.statusbar__radio \.radio-audio \{ gap: 0; \}/);
-assert.match(radioCss, /\.statusbar__radio \{[\s\S]*?--bar-ico: 22px;/);
-assert.match(radioCss, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 30px;[\s\S]*?height: var\(--status-h, 36px\);/);
+assert.match(radioCss, /\.statusbar__radio \{[\s\S]*?--bar-ico: 20px;/);
+assert.match(radioCss, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 30px;[\s\S]*?height: var\(--status-h, 32px\);/);
 assert.match(radioCss, /\.radio-audio__nf \{[\s\S]*?font-family: "JetBrainsMono Nerd Font"/);
 assert.match(radioCss, /\.radio-audio__nf \{[\s\S]*?font-size: var\(--bar-ico, 1rem\);/);
 assert.match(radioCss, /\.radio-volume \{[\s\S]*?position: absolute;[\s\S]*?top: 100%;/);
@@ -101,8 +115,8 @@ assert.match(radioCss, /\.radio-volume__slider-bg::-webkit-progress-value/);
 assert.match(radioCss, /\.radio-volume__meter \{/);
 assert.match(radioCss, /\.radio-volume__title \{/);
 assert.match(radioCss, /\.radio-volume__slider::-webkit-slider-thumb/);
-assert.doesNotMatch(radioCss, /\.radio-volume__(?:devices|sources|output)/,
-  '面板不得保留设备列表 / 输出 / 音源区样式');
+assert.doesNotMatch(radioCss, /\.radio-volume__(?:devices|sources)/,
+  '面板不得保留设备列表 / 音源区样式');
 assert.doesNotMatch(radioCss, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsl[a]?\(/,
   'radio-audio.css 禁止硬编码色值');
 

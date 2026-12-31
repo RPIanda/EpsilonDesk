@@ -158,8 +158,14 @@ assert.match(css, /@font-face\s*\{\s*font-family: "JetBrainsMono Nerd Font";\s*s
 assert.match(css, /\.island--bar \.island__brand \.island__logo \{[\s\S]*?filter: brightness\(0\) invert\(1\);/,
   '顶栏 epsilon 标必须白色化且不改 SVG/favicon');
 assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?color: #fff;/);
+assert.match(css, /\.island \{[\s\S]*?--bar-h: 24px;/,
+  '顶栏视觉高度收回一档：24px');
+assert.match(css, /\.island \{[\s\S]*?--bar-hit: 28px;/,
+  '触摸热区保持 28px，不随视觉高度缩回 20px');
+assert.match(css, /\.island--bar \{ --bar-ico: 20px; \}/,
+  '顶栏图标统一口径收回一档：20px');
 assert.match(css, /\.island--bar \.island__nf \{[\s\S]*?font-size: var\(--bar-ico\);/,
-  '顶栏 Nerd 字形必须用统一口径 --bar-ico（16px），不许靠缩字号变细');
+  '顶栏 Nerd 字形必须用统一口径 --bar-ico（20px），不许靠缩字号变细');
 assert.doesNotMatch(css, /\.island--bar \.island__nf \{[\s\S]*?font-size: 14px;/,
   '顶栏 Nerd 字形不许再缩成 14px');
 assert.match(css, /\.island--bar \.island__net \{/);

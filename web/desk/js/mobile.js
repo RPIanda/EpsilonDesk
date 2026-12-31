@@ -9,7 +9,6 @@ import { createBatteryPanel } from './battery-panel.js';
 import {
   barBatteryIcon, barNetworkIcon, netConnectivity, networkHeading, NF_BATTERY_FALLBACK,
 } from './nerd-bar.js';
-import './mobile_sky.js';
 
 applyDevice();
 

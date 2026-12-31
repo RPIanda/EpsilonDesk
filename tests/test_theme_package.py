@@ -209,25 +209,28 @@ class ColorQuality(unittest.TestCase):
         self.assertFalse(used - allowed, f"壁纸里出现包外颜色：{sorted(used - allowed)}")
         self.assertIn(p.roles["background"], used, "壁纸没用包里的底色，说明它没跟着 token 走")
 
-    def test_photo_wallpaper_asset_retained_behind_shared_pixel_sky(self):
-        """默认主题仍声明 2560×1440 照片并存档；桌面可见壁纸改为三端共用像素星空。
+    def test_pixel_nebula_wallpaper_bound_on_all_shells(self):
+        """默认主题绑定 1440×810 像素星云；桌面/平板与手机都渲染同一张静态图。
 
-        photo 不生成 ::before；2026-12-27 用户口径「把壁纸也换成那个像素星空壁纸」后，
-        index.html 的 #desk-wall 改挂 #sky / #skyTwinkle / .desk__shade 画布
-        （mobile_sky.js 绘制），不再渲染 <img class="desk__wall-img">。这里钉住
-        主题声明、生成 CSS、照片资产与页面壁纸落点都还在，旧像素 SVG 仍存档。
+        2026-12-31 用户指认壁纸是像素星云（README 截图背景源图）：
+        theme.json 的 wallpaper.file 指向 wallpaper-pixel-nebula.png，
+        index.html 的 #desk-wall 与 mobile.html 的 #desk 都用
+        <img class="desk__wall-img"> 铺这张图；火箭照片与旧像素 SVG 留在 assets 存档。
         """
         p = pkg()
         self.assertEqual(p.wallpaper["style"], gen.PHOTO_STYLE)
-        self.assertEqual(p.wallpaper["file"], "wallpaper-liftoff-dusk.webp")
+        self.assertEqual(p.wallpaper["file"], "wallpaper-pixel-nebula.png")
+        self.assertEqual((p.wallpaper["width"], p.wallpaper["height"]), (1440, 810))
         asset = gen.ASSETS_DIR / p.wallpaper["file"]
-        self.assertTrue(asset.is_file(), f"缺照片壁纸 {asset}")
-        self.assertGreater(asset.stat().st_size, 100_000, "照片壁纸小得像缩略图")
+        self.assertTrue(asset.is_file(), f"缺静态壁纸 {asset}")
+        self.assertGreater(asset.stat().st_size, 100_000, "像素星云壁纸小得像缩略图")
         self.assertEqual(gen.check_wallpaper_assets(list(tp.all_packages())), [])
+        self.assertTrue((gen.ASSETS_DIR / "wallpaper-liftoff-dusk.webp").is_file(),
+                        "旧的火箭照片被删了；用户要求保留存档")
 
         text = CSS.read_text(encoding="utf-8")
         block = text.split('html[data-ely-theme="tokyo-night"]', 1)[1]
-        self.assertIn("url('../assets/wallpaper-liftoff-dusk.webp')", block)
+        self.assertIn("url('../assets/wallpaper-pixel-nebula.png')", block)
         self.assertNotIn(".desk__wall::before", block, "photo 不应再生成伪元素壁纸")
         self.assertNotIn(".desk__wall-img { visibility: hidden; }", block,
                          "photo 不应把主题声明的壁纸隐藏")
@@ -237,13 +240,18 @@ class ColorQuality(unittest.TestCase):
         self.assertTrue((gen.THEMES_DIR / p.id / "wallpaper-tokyo-night.svg").is_file(),
                         "旧的像素 SVG 被删了；用户要求保留存档")
 
-        html = (_ROOT / "web" / "desk" / "index.html").read_text(encoding="utf-8")
-        wall = re.search(r'<div[^>]*id="desk-wall"[^>]*>([\s\S]*?)</div>', html)
-        self.assertIsNotNone(wall, "index.html 缺 #desk-wall 壁纸层")
-        body = wall.group(1)
-        for needle in ('id="sky"', 'id="skyTwinkle"', 'class="desk__shade"'):
-            self.assertIn(needle, body, f"桌面壁纸层缺像素星空元素 {needle}")
-        self.assertNotIn("desk__wall-img", body, "桌面壁纸层已换成像素星空，不再放照片 <img>")
+        for name, container in (("index.html", r'<div[^>]*id="desk-wall"[^>]*>([\s\S]*?)</div>'),
+                                ("mobile.html", r'<section[^>]*id="desk"[^>]*>([\s\S]*?)</section>')):
+            html = (_ROOT / "web" / "desk" / name).read_text(encoding="utf-8")
+            wall = re.search(container, html)
+            self.assertIsNotNone(wall, f"{name} 缺桌面壁纸容器")
+            body = wall.group(1)
+            self.assertRegex(body, r'<img class="desk__wall-img" src="\./assets/wallpaper-pixel-nebula\.png"',
+                             f"{name} 的壁纸层没挂像素星云")
+            self.assertNotIn("<canvas", body, f"{name} 的壁纸层已恢复静态图，不再放程序化画布")
+            self.assertNotIn("desk__shade", body, f"{name} 的壁纸层不再有画布暗角层")
+        self.assertFalse((_ROOT / "web" / "desk" / "js" / "mobile_sky.js").exists(),
+                         "mobile_sky.js 已无引用，应删除")
 
 
 @unittest.skipUnless(HAVE_FONTS, "这台机器没装 fontTools，度量与文件指纹交给另一条门（--check）")
