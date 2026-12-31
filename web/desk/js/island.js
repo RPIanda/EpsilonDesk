@@ -41,6 +41,7 @@ import { icon } from './icons.js';
 import { currentState } from './runtime.js';
 import { RuntimeState } from './liveness.js';
 import * as nf from './nerd-bar.js';
+import { createBatteryPanel } from './battery-panel.js';
 
 const POWER_LABELS = {
   shutdown: '关机',
@@ -73,7 +74,13 @@ export function createIsland() {
   // 不该被常驻时间占着）。日期仍只在 sbar 拉伸态长出。
   const pillDate = h('span.island__date');   // sbar 拉伸态才显（9月25日 周五），CSS 管显隐
   const wifiSlot = h('span.island__slot', { dataset: { state: 'off', slot: 'wifi' }, title: 'Wi-Fi' });
-  const batterySlot = h('span.island__slot[hidden]', { dataset: { slot: 'battery' }, title: '供电' });
+  const batterySlot = h('span.island__slot[hidden]', {
+    dataset: { slot: 'battery' },
+    attrs: {
+      role: 'button', tabindex: '0', 'aria-label': '电池', title: '供电',
+      'aria-haspopup': 'dialog', 'aria-controls': 'batteryPanel', 'aria-expanded': 'false',
+    },
+  });
   /* 中间区（规格第二章）：Idle 态留白，激活搜索/全览时由 island-launch.js 铺图标。
      它必须是胶囊里唯一吃 flex 的一段，两侧组件才在任何状态下都不挪窝。 */
   const centerBox = h('div.island__center', { dataset: { mode: 'idle' } });
@@ -177,6 +184,7 @@ export function createIsland() {
   const barRight = h('span.island__right', {}, sysmonSlot);
   const calBox = h('div.island__cal[hidden]', { role: 'dialog', 'aria-label': '日历' });
   const netBox = h('div.island__net[hidden]', { role: 'dialog', 'aria-label': '网络' });
+  const batteryPanel = createBatteryPanel();
 
   const pill = h('div.island__pill', {},
     brandSlot, wifiSlot, batterySlot, centerBox, barRight, pillDate, pillTasks, mediaSlot,
@@ -232,7 +240,7 @@ export function createIsland() {
     h('span'), h('div.island__lockout-bar', {}, h('i')));
 
   const island = h('div.island', { dataset: { open: 'false', media: 'off' } },
-    pill, calBox, resBox, netBox, panel, lockoutBar);
+    pill, calBox, resBox, netBox, batteryPanel.element, panel, lockoutBar);
   root.replaceChildren(island);
 
   /* ---- 状态 ---- */
@@ -264,6 +272,7 @@ export function createIsland() {
   let resOpen = false;        // 顶栏资源下拉是否开着
   let calOpen = false;        // 顶栏时钟点开的日历下拉
   let netOpen = false;        // 顶栏网络槽点开的网口面板
+  let battOpen = false;       // 顶栏电池槽点开的电池面板
   let netStatus = null;       // /net/status.status 最近一份真值（null＝未知/能力缺失）
   let netFresh = false;       // 面板打开后收到过带计数器的样本
   let netThroughput = null;   // Omarchy throughputState 状态
@@ -332,7 +341,7 @@ export function createIsland() {
 
   function setCal(on) {
     calOpen = Boolean(on);
-    if (calOpen) { renderCalendar(); setRes(false); setNet(false); }   // 下拉不同时开（点一个即换）
+    if (calOpen) { renderCalendar(); setRes(false); setNet(false); setBatt(false); }   // 下拉不同时开（点一个即换）
     calBox.hidden = !calOpen;
     clockBtn.dataset.open = calOpen ? 'true' : 'false';
   }
@@ -423,6 +432,7 @@ export function createIsland() {
       setCal(false);
       setRes(false);
       setNet(false);
+      setBatt(false);
       powerWrap.appendChild(actionsBox);
       pill.insertBefore(wifiSlot, centerBox);
       pill.insertBefore(batterySlot, centerBox);
@@ -531,9 +541,21 @@ export function createIsland() {
 
   function setRes(on) {
     resOpen = Boolean(on);
-    if (resOpen) { renderResCard(); setCal(false); setNet(false); }   // 下拉不同时开（点一个即换）
+    if (resOpen) { renderResCard(); setCal(false); setNet(false); setBatt(false); }   // 下拉不同时开（点一个即换）
     resBox.hidden = !resOpen;
     sysmonSlot.dataset.open = resOpen ? 'true' : 'false';
+  }
+
+  /* ---- 电池面板（Omarchy power 面板同款视觉/字段，数据只认 metrics.battery） ---- */
+  function setBatt(on) {
+    on = Boolean(on) && barOn;
+    if (on === battOpen) return;
+    if (on) { setCal(false); setRes(false); setNet(false); }
+    battOpen = on;
+    batteryPanel.element.hidden = !battOpen;
+    batterySlot.dataset.open = battOpen ? 'true' : 'false';
+    batterySlot.setAttribute('aria-expanded', battOpen ? 'true' : 'false');
+    if (battOpen) batteryPanel.render(battery);
   }
 
   /* ---- 网口面板（Omarchy Ethernet 面板同款字段/文案，数据只认真实 /net/status） ---- */
@@ -624,7 +646,7 @@ export function createIsland() {
     const wasOpen = netOpen;
     on = Boolean(on) && barOn;
     if (on === netOpen) return;
-    if (on) { setCal(false); setRes(false); }
+    if (on) { setCal(false); setRes(false); setBatt(false); }
     netOpen = on;
     netPollGen += 1;
     if (on) {
@@ -674,19 +696,31 @@ export function createIsland() {
     ev.stopPropagation();
     setRes(!resOpen);
   });
+  batterySlot.addEventListener('click', (ev) => {
+    if (!barOn) return;
+    ev.stopPropagation();
+    setBatt(!battOpen);
+  });
+  batterySlot.addEventListener('keydown', (ev) => {
+    if (!barOn || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+    ev.preventDefault();
+    setBatt(!battOpen);
+  });
   /* 点下拉外面 / 按 Esc 都收（触屏优先：不能只绑 hover 或只绑键盘） */
   document.addEventListener('pointerdown', (ev) => {
-    if (!calOpen && !resOpen && !netOpen) return;
+    if (!calOpen && !resOpen && !netOpen && !battOpen) return;
     const inside = (sel) => Boolean(ev.target.closest && ev.target.closest(sel));
     if (calOpen && !inside('.island__cal, .island__clock')) setCal(false);
     if (resOpen && !inside('.island__res, .island__slot[data-slot="sysmon"]')) setRes(false);
     if (netOpen && !inside('.island__net, .island__slot[data-slot="wifi"]')) setNet(false);
+    if (battOpen && !inside('.battery-panel, .island__slot[data-slot="battery"]')) setBatt(false);
   }, true);
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
     if (calOpen) { ev.stopPropagation(); setCal(false); }
     if (resOpen) { ev.stopPropagation(); setRes(false); }
     if (netOpen) { ev.stopPropagation(); setNet(false); }
+    if (battOpen) { ev.stopPropagation(); setBatt(false); }
   }, true);
 
   function setTasks(items, onActivate) {
@@ -816,9 +850,11 @@ export function createIsland() {
     if (!hasMetrics) { batterySlot.hidden = true; return; }   // 无数据不猜
     batterySlot.hidden = false;
     batterySlot.replaceChildren();
+    const tap = barOn ? ' · 点击查看电池详情' : '';
     if (!battery || battery.present === false) {
       batterySlot.dataset.state = 'on';
-      batterySlot.title = '市电供电';
+      batterySlot.title = `市电供电${tap}`;
+      batterySlot.setAttribute('aria-label', '电池：市电供电，点按查看详情');
       if (barOn) {
         batterySlot.append(barNf(nf.barBatteryIcon(battery)));
       } else {
@@ -827,7 +863,8 @@ export function createIsland() {
     } else {
       batterySlot.dataset.state = 'on';
       const pct = Math.round(battery.percent);
-      batterySlot.title = battery.charging ? `充电中 ${pct}%` : `电池 ${pct}%`;
+      batterySlot.title = `${battery.charging ? `充电中 ${pct}%` : `电池 ${pct}%`}${tap}`;
+      batterySlot.setAttribute('aria-label', `电池 ${pct}%，点按查看详情`);
       if (barOn) {
         batterySlot.append(barNf(nf.barBatteryIcon(battery)));
       } else {
@@ -840,6 +877,7 @@ export function createIsland() {
       ? '供电：电源已连接'
       : `供电：${Math.round(battery.percent)}% · ${battery.charging ? '充电中' : '电池供电'}`;
     revealFoot();
+    batteryPanel.render(battery);
   }
 
   const SIGNAL_NAMES = ['无信号', '极弱', '弱', '中', '强', '极强'];

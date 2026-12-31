@@ -154,9 +154,16 @@ class BatteryStat(_Serializable):
     present: bool = True
     percent: float = 0.0
     charging: bool = False
+    #: True only when the OS reports the battery as full (sysfs status "Full").
+    fully_charged: bool = False
     #: Seconds until empty / until full; ``None`` when the kernel says nothing.
     time_to_empty_seconds: int | None = None
     time_to_full_seconds: int | None = None
+    #: Design capacity in Wh, charge cycle count and charge power in W;
+    #: ``None`` when the kernel/OS does not expose them.
+    energy_full_design_wh: float | None = None
+    charge_cycles: int | None = None
+    charge_rate_w: float | None = None
 
 
 @dataclass(slots=True)

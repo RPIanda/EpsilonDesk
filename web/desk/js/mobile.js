@@ -5,6 +5,7 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { applyDevice } from './device.js';
 import { createRadioAudio } from './radio-audio.js';
+import { createBatteryPanel } from './battery-panel.js';
 import {
   barBatteryIcon, barNetworkIcon, netConnectivity, networkHeading, NF_BATTERY_FALLBACK,
 } from './nerd-bar.js';
@@ -177,9 +178,48 @@ const statusbar = $('#statusbar');
 const netSlot = $('[data-slot="net"]', statusbar);
 const sysSlot = $('[data-slot="sysmon"]', statusbar);
 const batSlot = $('[data-slot="battery"]', statusbar);
+const batteryPanel = createBatteryPanel();
+statusbar.append(batteryPanel.element);
+let batteryOpen = false;
 let wifiLink = null;
 let netInfo = null;
 let metricsState = { has: false, battery: null, cpu: null };
+
+function setBatteryOpen(open) {
+  open = Boolean(open) && !batSlot.hidden;
+  if (open === batteryOpen) return;
+  batteryOpen = open;
+  batteryPanel.element.hidden = !batteryOpen;
+  batSlot.dataset.open = batteryOpen ? 'true' : 'false';
+  batSlot.setAttribute('aria-expanded', batteryOpen ? 'true' : 'false');
+  if (batteryOpen) batteryPanel.render(metricsState.battery);
+}
+
+batSlot.addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  setBatteryOpen(!batteryOpen);
+});
+
+batSlot.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Enter' && ev.key !== ' ') return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  setBatteryOpen(!batteryOpen);
+});
+
+document.addEventListener('pointerdown', (ev) => {
+  if (!batteryOpen) return;
+  const t = ev.target;
+  if (t instanceof Element && t.closest('.battery-panel, .statusbar__slot[data-slot="battery"]')) return;
+  setBatteryOpen(false);
+}, true);
+
+document.addEventListener('keydown', (ev) => {
+  if (!batteryOpen || ev.key !== 'Escape') return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  setBatteryOpen(false);
+}, true);
 
 function renderNet() {
   const st = netInfo;
@@ -211,6 +251,7 @@ function renderSysmon() {
 function renderBattery() {
   if (!metricsState.has) {
     batSlot.hidden = true;
+    setBatteryOpen(false);
     return;
   }
   batSlot.hidden = false;
@@ -226,6 +267,7 @@ function renderBattery() {
     batSlot.setAttribute('aria-label', label);
     batSlot.title = label;
   }
+  batteryPanel.render(battery);
 }
 
 function applyMetrics(m) {

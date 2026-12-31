@@ -1,13 +1,16 @@
 /* ============================================================================
-   edesk desk · radio-audio.css — rig 电台音频（顶栏右簇末尾，三端同款）。
+   edesk desk · radio-audio.css — rig 电台音频（顶栏右簇，三端同款）。
 
    只服务 web/desk/js/radio-audio.js 创建的 .radio-audio 一族：
-   - 顶栏只留一枚白色 Nerd Font 音量字形，尺寸走顶栏统一口径 --bar-ico（16px），
-     不改变现有网口/资源/电池槽的几何与样式；
+   - 顶栏只留一枚白色 Nerd Font 音量字形，尺寸走顶栏统一口径 --bar-ico，
+     不改网口/资源/电池槽的几何与样式；
    - 状态只用主题令牌：音量档位/错误用字形本身区分，live 用岛同款银白 accent；
-   - 音量面板沿用网口/系统资源下拉那一套：80% 透底、4px 圆角、细亮边、
-     浮动阴影、30ms 级紧凑排版；桌面/平板挂在岛顶栏下，手机挂在状态栏下；
-   - [hidden] 必须显式 display:none，避免被 .radio-audio__btn 的 inline-flex 吞掉。
+   - 音量面板沿用网口/系统资源/电池下拉那一套：80% 透底、4px 圆角、细亮边、
+     浮动阴影；内容按 Omarchy audio 面板取 header（喇叭图标 + Audio 标题 +
+     大写音量档位副标题 + 方块滑动开关）与 INPUT 区（标签 + 百分比 + 滑杆 +
+     level bar），不保留其它区块；
+   - 桌面/平板挂在岛顶栏下，手机挂在状态栏下；
+   - [hidden] 必须显式 display:none，避免被 inline-flex 吞掉。
    ========================================================================== */
 
 .radio-audio {
@@ -87,7 +90,7 @@
   opacity: 1;
 }
 
-/* 音量面板：与网口/系统资源下拉同套（80% 透底、4px 圆角、细亮边、浮动阴影）。
+/* 音量面板：与网口/系统资源/电池下拉同套（80% 透底、4px 圆角、细亮边、浮动阴影）。
    桌面/平板挂在岛顶栏 pill 下，手机挂在状态栏下：两者都是 top:100% 右对齐。 */
 .radio-volume {
   position: absolute;
@@ -96,11 +99,11 @@
   z-index: 4;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2, 0.5rem);
+  gap: 14px;
   box-sizing: border-box;
-  width: min(20rem, calc(100vw - 16px));
+  width: min(384px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
-  padding: var(--sp-3, 0.75rem);
+  padding: var(--sp-4, 1rem);
   border: 1px solid color-mix(in srgb, var(--island-accent, var(--c-ink)) 14%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, var(--island-bar-bg, var(--c-bg)) 80%, transparent);
@@ -118,7 +121,7 @@
 .radio-volume__hero {
   display: flex;
   align-items: center;
-  gap: var(--sp-2, 0.5rem);
+  gap: 10px;
 }
 
 .radio-volume__hero-nf {
@@ -135,14 +138,156 @@
   color: inherit;
 }
 
+.radio-volume[data-muted="true"] .radio-volume__hero-nf { opacity: 0.5; }
+
+.radio-volume__hero-labels {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .radio-volume__title {
   font-size: var(--text-sm, 0.875rem);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
   color: inherit;
 }
 
+.radio-volume__hero-sub {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  line-height: 1.3;
+  opacity: 0.72;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 方形滑动开关：亮块在右 = 开启（未静音）；关掉时亮块滑到左侧并压暗。 */
+.radio-volume__toggle {
+  position: relative;
+  flex: none;
+  width: 29px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 12%, transparent);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+
+.radio-volume__toggle-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 62%, transparent);
+  transition: left var(--dur-fast, 120ms) var(--ease-out, ease),
+              background var(--dur-fast, 120ms) var(--ease-out, ease);
+}
+
+.radio-volume__toggle[data-on="true"] {
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 22%, transparent);
+}
+
+.radio-volume__toggle[data-on="true"] .radio-volume__toggle-knob {
+  left: 16px;
+  background: var(--island-fg, var(--c-ink));
+}
+
+.radio-volume__rule {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 12%, transparent);
+}
+
+.radio-volume__block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.radio-volume__block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 6px;
+}
+
+.radio-volume__block-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  line-height: 1.3;
+  opacity: 0.72;
+  color: inherit;
+}
+
+.radio-volume__percent {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+  color: inherit;
+}
+
+.radio-volume__track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin: 0 6px;
+}
+
+.radio-volume__slider-bg {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: calc(100% - 14px);
+  height: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  transform: translateY(-50%);
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 18%, transparent);
+  pointer-events: none;
+}
+
+.radio-volume__slider-bg::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 18%, transparent);
+  border-radius: 999px;
+}
+
+.radio-volume__slider-bg::-webkit-progress-value {
+  background: var(--island-fg, var(--c-ink));
+  border-radius: 999px;
+}
+
+.radio-volume__slider-bg::-moz-progress-bar {
+  background: var(--island-fg, var(--c-ink));
+  border-radius: 999px;
+}
+
 .radio-volume__slider {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 22px;
   margin: 0;
@@ -154,16 +299,15 @@
 }
 
 .radio-volume__slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: var(--radius-pill, 999px);
-  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 18%, transparent);
+  height: 22px;
+  background: transparent;
 }
 
 .radio-volume__slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 14px;
   height: 14px;
-  margin-top: -5px;
+  margin-top: 4px;
   border: 0;
   border-radius: 50%;
   background: var(--island-fg, var(--c-ink));
@@ -171,9 +315,8 @@
 }
 
 .radio-volume__slider::-moz-range-track {
-  height: 4px;
-  border-radius: var(--radius-pill, 999px);
-  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 18%, transparent);
+  height: 22px;
+  background: transparent;
 }
 
 .radio-volume__slider::-moz-range-thumb {
@@ -185,6 +328,38 @@
   box-shadow: 0 1px 4px color-mix(in srgb, var(--island-bar-bg, var(--c-bg)) 70%, transparent);
 }
 
+.radio-volume__meter {
+  display: block;
+  width: auto;
+  height: 5px;
+  margin: 5px 13px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 18%, transparent);
+}
+
+.radio-volume__meter::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--island-fg, var(--c-ink)) 18%, transparent);
+}
+
+.radio-volume__meter::-webkit-progress-value {
+  background: var(--island-fg, var(--c-ink));
+}
+
+.radio-volume__meter::-moz-progress-bar {
+  background: var(--island-fg, var(--c-ink));
+}
+
+.radio-volume[data-muted="true"] .radio-volume__percent,
+.radio-volume[data-muted="true"] .radio-volume__slider { opacity: 0.5; }
+
+.radio-volume[data-muted="true"] .radio-volume__meter { opacity: 0.35; }
+
+.radio-volume__toggle:focus-visible,
 .radio-volume__slider:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
@@ -200,5 +375,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .radio-audio__btn { transition: none; }
+  .radio-audio__btn,
+  .radio-volume__toggle,
+  .radio-volume__toggle-knob { transition: none; }
 }

@@ -338,8 +338,12 @@ class MockMetricsBackend(MetricsBackend):
                 present=True,
                 percent=percent,
                 charging=True,
+                fully_charged=percent >= 100.0,
                 time_to_empty_seconds=None,
                 time_to_full_seconds=int((100.0 - percent) / rate * 3600.0),
+                energy_full_design_wh=60.0,
+                charge_cycles=120,
+                charge_rate_w=None if percent >= 100.0 else round(rate * 3.6, 2),
             )
         rate = max(self._battery_drain, 0.1)
         self._battery = _clamp(self._battery - rate * dt / 3600.0, 0.0, 100.0)
@@ -348,8 +352,12 @@ class MockMetricsBackend(MetricsBackend):
             present=True,
             percent=percent,
             charging=False,
+            fully_charged=False,
             time_to_empty_seconds=int(percent / rate * 3600.0),
             time_to_full_seconds=None,
+            energy_full_design_wh=60.0,
+            charge_cycles=120,
+            charge_rate_w=None,
         )
 
     async def _sample_backlight(self) -> BacklightStat:

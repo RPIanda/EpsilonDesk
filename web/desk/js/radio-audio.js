@@ -11,12 +11,14 @@
    - 关闭则关 WebSocket + 停源 + 关 AudioContext；音量只走 GainNode（不中断拉流）；
    - 不写 innerHTML / 内联样式 / 色值；UI 挂进岛顶栏右簇，不改终端布局；
    - 三端统一走 useVolumePanel()：顶栏只留一枚白色 Nerd Font 音量字形，
-     点开音量面板（顶部 Audio 标题 + 一枚 0–100% 音量滑杆），面板观感与网口/
-     系统资源面板同套（80% 透底、4px 圆角、细亮边、浮动阴影）。
+     点开音量面板（Omarchy audio 面板的 header 与 INPUT 区：喇叭图标、Audio 标题、
+     大写音量档位副标题、方块滑动开关；下方 INPUT 标签、百分比、音量滑杆与
+     level bar，不保留其它区块）。面板观感与网口/系统资源/电池面板同套
+     （80% 透底、4px 圆角、细亮边、浮动阴影）。
    -------------------------------------------------------------------------- */
 
 import { h } from './dom.js';
-import { barVolumeIcon } from './nerd-bar.js';
+import { barVolumeIcon, volumeLevelNameEn } from './nerd-bar.js';
 import {
   PcmFramer,
   normalizeAudioHello,
@@ -44,6 +46,7 @@ function audioWsUrl() {
 export function createRadioAudio() {
   let enabled = false;
   let volume = 1;
+  let muted = false;
   let state = 'off';
   let unavailable = false;
   let errorReason = '';
@@ -59,7 +62,14 @@ export function createRadioAudio() {
   let panelOpen = false;
   let panelEl = null;
   let heroNfEl = null;
+  let heroSubEl = null;
+  let toggleEl = null;
+  let percentEl = null;
+  let sliderBgEl = null;
   let sliderEl = null;
+  let meterEl = null;
+  let peak = 0;
+  let peakTimer = null;
 
   function nfGlyph(ch) {
     return h('span.radio-audio__nf', { attrs: { 'aria-hidden': 'true' } }, ch);
@@ -128,6 +138,7 @@ export function createRadioAudio() {
 
   function closeContext() {
     stopNodes();
+    resetPeak();
     const old = ctx;
     ctx = null;
     gain = null;
@@ -148,11 +159,12 @@ export function createRadioAudio() {
 
   function applyGain() {
     if (!gain || !ctx) return;
+    const target = muted ? 0 : volume;
     try {
       gain.gain.cancelScheduledValues(ctx.currentTime);
-      gain.gain.setTargetAtTime(volume, ctx.currentTime, 0.015);
+      gain.gain.setTargetAtTime(target, ctx.currentTime, 0.015);
     } catch {
-      gain.gain.value = volume;
+      gain.gain.value = target;
     }
   }
 
@@ -160,6 +172,62 @@ export function createRadioAudio() {
     const n = Number(next);
     if (!Number.isFinite(n)) return 0;
     return Math.max(0, Math.min(1, Math.round(n * 20) / 20));
+  }
+
+  function renderMeter() {
+    if (!meterEl) return;
+    meterEl.value = String(Math.round(Math.max(0, Math.min(1, peak)) * 100));
+  }
+
+  function stopPeakTimer() {
+    if (peakTimer) clearInterval(peakTimer);
+    peakTimer = null;
+  }
+
+  function resetPeak() {
+    peak = 0;
+    stopPeakTimer();
+    renderMeter();
+  }
+
+  function pushPeak(value) {
+    if (muted) return;
+    const v = Number(value);
+    if (!Number.isFinite(v)) return;
+    peak = Math.max(peak, Math.max(0, Math.min(1, v)));
+    renderMeter();
+    if (peakTimer) return;
+    peakTimer = setInterval(() => {
+      peak = Math.max(0, peak * 0.82 - 0.01);
+      if (peak <= 0.001) {
+        resetPeak();
+        return;
+      }
+      renderMeter();
+    }, 80);
+  }
+
+  function pcmPeak(channels) {
+    let max = 0;
+    for (let c = 0; c < channels.length; c += 1) {
+      const data = channels[c];
+      const stride = Math.max(1, Math.floor(data.length / 256));
+      for (let i = 0; i < data.length; i += stride) {
+        const v = Math.abs(data[i]);
+        if (v > max) max = v;
+      }
+    }
+    return max;
+  }
+
+  function setMuted(next) {
+    const m = Boolean(next);
+    if (m === muted) return;
+    muted = m;
+    applyGain();
+    if (m) resetPeak();
+    renderVolumeTrigger();
+    renderVolumePanel();
   }
 
   function setVolume(next) {
@@ -238,6 +306,7 @@ export function createRadioAudio() {
       for (let c = 0; c < format.channels; c += 1) {
         buffer.copyToChannel(channels[c], c);
       }
+      pushPeak(pcmPeak(channels));
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.connect(gain || ctx.destination);
@@ -328,7 +397,7 @@ export function createRadioAudio() {
       }
     };
     gain = ctx.createGain();
-    gain.gain.value = volume;
+    gain.gain.value = muted ? 0 : volume;
     gain.connect(ctx.destination);
     resumeContext();
     nextTime = 0;
@@ -387,13 +456,14 @@ export function createRadioAudio() {
   window.addEventListener('touchstart', onGesture, { capture: true, passive: true });
   window.addEventListener('keydown', onGesture, true);
 
-  /* ---- 音量槽（Omarchy audio 面板精简语义：Audio 标题 + 一枚音量滑杆） ---- */
+  /* ---- 音量槽（Omarchy audio 面板：header + INPUT 区滑块） ---- */
   function renderVolumeTrigger() {
     const pct = Math.round(volume * 100);
-    toggleBtn.replaceChildren(nfGlyph(barVolumeIcon(volume, state === 'error')));
+    toggleBtn.replaceChildren(nfGlyph(barVolumeIcon(volume, muted || state === 'error')));
+    const muteNote = muted ? '（已静音）' : '';
     const label = state === 'error'
       ? `音频不可用${errorReason ? `：${errorReason}` : ''}`
-      : `音量：${pct}%`;
+      : `音量${muteNote}：${pct}%`;
     toggleBtn.title = `${label}，点按打开音量面板`;
     toggleBtn.setAttribute('aria-label', `${label}，点按打开音量面板`);
   }
@@ -401,6 +471,16 @@ export function createRadioAudio() {
   function ensureVolumePanel() {
     if (panelEl) return panelEl;
     heroNfEl = h('span.radio-volume__hero-nf', { attrs: { 'aria-hidden': 'true' } });
+    heroSubEl = h('span.radio-volume__hero-sub');
+    toggleEl = h('button.radio-volume__toggle', {
+      type: 'button',
+      dataset: { on: 'true' },
+      attrs: { role: 'switch', 'aria-checked': 'true', 'aria-label': '音频开关', title: '静音' },
+    }, h('i.radio-volume__toggle-knob', { attrs: { 'aria-hidden': 'true' } }));
+    percentEl = h('span.radio-volume__percent', {}, '100%');
+    sliderBgEl = h('progress.radio-volume__slider-bg', {
+      attrs: { min: '0', max: '100', value: String(Math.round(volume * 100)), 'aria-hidden': 'true' },
+    });
     sliderEl = h('input.radio-volume__slider', {
       type: 'range',
       attrs: {
@@ -408,15 +488,35 @@ export function createRadioAudio() {
         'aria-label': '音量',
       },
     });
+    meterEl = h('progress.radio-volume__meter', {
+      attrs: { min: '0', max: '100', value: '0', 'aria-label': '输出电平' },
+    });
     panelEl = h('div.radio-volume[hidden]', {
       attrs: { id: 'radioVolumePanel', role: 'dialog', 'aria-label': '音量控制' },
     },
     h('div.radio-volume__hero', {},
       heroNfEl,
-      h('div.radio-volume__title', {}, 'Audio')),
-    sliderEl);
+      h('div.radio-volume__hero-labels', {},
+        h('div.radio-volume__title', {}, 'Audio'),
+        heroSubEl),
+      toggleEl),
+    h('hr.radio-volume__rule'),
+    h('div.radio-volume__block', {},
+      h('div.radio-volume__block-head', {},
+        h('span.radio-volume__block-label', {}, 'INPUT'),
+        percentEl),
+      h('div.radio-volume__track', {},
+        sliderBgEl,
+        sliderEl),
+      meterEl));
+    toggleEl.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setMuted(!muted);
+    });
     sliderEl.addEventListener('input', () => {
       setVolume(Number(sliderEl.value) / 100);
+      if (muted && volume > 0) setMuted(false);
       if (!enabled) {
         if (volume > 0) enable();
       } else {
@@ -432,10 +532,18 @@ export function createRadioAudio() {
   function renderVolumePanel() {
     if (!panelEl) return;
     const pct = Math.round(volume * 100);
-    heroNfEl.textContent = barVolumeIcon(volume, state === 'error');
+    heroNfEl.textContent = barVolumeIcon(volume, muted || state === 'error');
+    heroSubEl.textContent = volumeLevelNameEn(volume, muted).toUpperCase();
+    percentEl.textContent = `${pct}%`;
     sliderEl.value = String(pct);
-    sliderEl.setAttribute('aria-valuetext', `${pct}%`);
+    sliderEl.setAttribute('aria-valuetext', muted ? `${pct}%（已静音）` : `${pct}%`);
+    sliderBgEl.value = String(pct);
+    toggleEl.setAttribute('aria-checked', String(!muted));
+    toggleEl.dataset.on = muted ? 'false' : 'true';
+    toggleEl.title = muted ? '取消静音' : '静音';
     panelEl.dataset.state = state;
+    panelEl.dataset.muted = muted ? 'true' : 'false';
+    renderMeter();
   }
 
   function setPanelOpen(open) {

@@ -33,19 +33,25 @@ assert.match(mobile, /barBatteryIcon\(battery\)/);
 assert.match(mobile, /batSlot\.dataset\.state = 'on';/);
 assert.match(mobile, /const label = battery\.charging \? `充电中 \$\{pct\}%` : `电池 \$\{pct\}%`;/);
 
-/* ---- 3. 移动端音量槽：Nerd Font 字形 + 精简 Audio 面板 ---------------- */
-assert.match(radio, /import \{ barVolumeIcon \} from '\.\/nerd-bar\.js';/);
+/* ---- 3. 移动端音量槽：Nerd Font 字形 + Omarchy header / INPUT 面板 ------ */
+assert.match(radio, /import \{ barVolumeIcon, volumeLevelNameEn \} from '\.\/nerd-bar\.js';/);
 assert.match(radio, /h\('span\.radio-audio__nf'/);
-assert.match(radio, /toggleBtn\.replaceChildren\(nfGlyph\(barVolumeIcon\(volume, state === 'error'\)\)\);/);
+assert.match(radio, /toggleBtn\.replaceChildren\(nfGlyph\(barVolumeIcon\(volume, muted \|\| state === 'error'\)\)\);/);
 assert.match(radio, /h\('div\.radio-volume\[hidden\]'/);
 assert.match(radio, /h\('div\.radio-volume__title', \{\}, 'Audio'\)/);
+assert.match(radio, /h\('span\.radio-volume__hero-sub'\)/);
+assert.match(radio, /h\('button\.radio-volume__toggle'[\s\S]*?role: 'switch'/);
+assert.match(radio, /h\('span\.radio-volume__block-label', \{\}, 'INPUT'\)/);
 assert.match(radio, /h\('input\.radio-volume__slider',\s*\{[\s\S]*?min: '0', max: '100', step: '5'/);
+assert.match(radio, /h\('progress\.radio-volume__slider-bg'/);
+assert.match(radio, /h\('progress\.radio-volume__meter'/);
 assert.match(radio, /sliderEl\.addEventListener\('input',[\s\S]*?setVolume\(Number\(sliderEl\.value\) \/ 100\);/);
 assert.match(radio, /ev\.key !== 'Escape'/);
 assert.match(radio, /function useVolumePanel\(\)/);
 assert.match(radio, /useVolumePanel,/);
 assert.doesNotMatch(radio, /switchEl|toggleAudible|levelEl|pctEl|radio-volume__(?:switch|level|pct|hero-text|row|label|section)/,
-  '音量面板只保留 Audio 标题 + 一枚音量滑杆');
+  '音量面板不回到旧开关/档位/设备列表结构');
+assert.doesNotMatch(radio, /'OUTPUT'|'SOURCES'/);
 assert.match(mobile, /radioMount\.append\(radioAudio\.element\);\s*radioAudio\.useVolumePanel\(\);/);
 assert.match(mobileHtml, /id="statusbarRadio" role="group" aria-label="音量"/);
 
@@ -86,11 +92,32 @@ assert.match(radioCss, /\.radio-volume \{[\s\S]*?box-shadow: var\(--shadow-float
 assert.match(radioCss, /\.statusbar__radio \.radio-volume \{ right: 8px; \}/);
 assert.match(radioCss, /\.radio-volume\[hidden\] \{ display: none; \}/);
 assert.match(radioCss, /\.radio-volume__hero \{/);
+assert.match(radioCss, /\.radio-volume__hero-sub \{/);
+assert.match(radioCss, /\.radio-volume__toggle \{/);
+assert.match(radioCss, /\.radio-volume__rule \{/);
+assert.match(radioCss, /\.radio-volume__block-label \{/);
+assert.match(radioCss, /\.radio-volume__percent \{/);
+assert.match(radioCss, /\.radio-volume__slider-bg::-webkit-progress-value/);
+assert.match(radioCss, /\.radio-volume__meter \{/);
 assert.match(radioCss, /\.radio-volume__title \{/);
 assert.match(radioCss, /\.radio-volume__slider::-webkit-slider-thumb/);
-assert.doesNotMatch(radioCss, /\.radio-volume__(?:switch|thumb|level|pct|hero-text|section|row|label)/,
-  '精简面板不得保留开关/档位/输入输出样式');
+assert.doesNotMatch(radioCss, /\.radio-volume__(?:devices|sources|output)/,
+  '面板不得保留设备列表 / 输出 / 音源区样式');
 assert.doesNotMatch(radioCss, /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsl[a]?\(/,
   'radio-audio.css 禁止硬编码色值');
+
+/* ---- 5. 电池面板三端接线：点按槽位开关 / 真实字段 / 移动端同样可用 ------- */
+assert.match(mobile, /import \{ createBatteryPanel \} from '\.\/battery-panel\.js';/);
+assert.match(mobile, /const batteryPanel = createBatteryPanel\(\);\s*statusbar\.append\(batteryPanel\.element\);/);
+assert.match(mobile, /batSlot\.addEventListener\('click',[\s\S]*?setBatteryOpen\(!batteryOpen\);/);
+assert.match(mobile, /\.battery-panel, \.statusbar__slot\[data-slot="battery"\]/);
+assert.match(mobile, /if \(!batteryOpen \|\| ev\.key !== 'Escape'\) return;/);
+assert.match(mobile, /batteryPanel\.render\(battery\);/);
+assert.match(island, /import \{ createBatteryPanel \} from '\.\/battery-panel\.js';/);
+assert.match(island, /const batteryPanel = createBatteryPanel\(\);/);
+assert.match(island, /batterySlot\.addEventListener\('click',[\s\S]*?setBatt\(!battOpen\);/);
+assert.match(island, /batteryPanel\.render\(battery\);/);
+assert.match(mobileHtml, /<button type="button" class="statusbar__slot" data-slot="battery"[\s\S]*?aria-haspopup="dialog"[\s\S]*?aria-controls="batteryPanel"/);
+assert.match(mobileHtml, /<link rel="stylesheet" href="\.\/css\/battery-panel\.css">/);
 
 console.log('mobile_terminal_volume: 仅终端应用 / 顶栏紧凑间距 / 音量槽面板 / 网口电池状态 全过');

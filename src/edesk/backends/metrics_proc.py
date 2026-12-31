@@ -180,6 +180,12 @@ class LinuxProcMetrics(MetricsBackend):
     def _read(self, path: Path) -> str:
         return path.read_text(encoding="utf-8", errors="replace")
 
+    def _read_number(self, path: Path) -> float | None:
+        try:
+            return float(self._read(path).strip())
+        except (OSError, ValueError):
+            return None
+
     def _thermal_zones(self):
         base = self._sys / "class" / "thermal"
         if base.is_dir():
@@ -324,21 +330,44 @@ class LinuxProcMetrics(MetricsBackend):
             except OSError:
                 pass
             charging = status.lower() in ("charging", "full", "not charging") and status.lower() != "discharging"
+            fully_charged = status.lower() == "full"
             empty = full = None
-            try:  # power_now + energy_(now|full) -> seconds, if the kernel says
-                power_now = float(self._read(bat / "power_now").strip())
-                energy_now = float(self._read(bat / "energy_now").strip())
-                if power_now > 0:
-                    if status.lower() == "discharging":
-                        empty = int(energy_now / power_now * 3600)
-                    else:
-                        energy_full = float(self._read(bat / "energy_full").strip())
-                        full = int((energy_full - energy_now) / power_now * 3600)
-            except (OSError, ValueError):
-                pass
+            rate_w = None
+            power_now = self._read_number(bat / "power_now")
+            energy_now = self._read_number(bat / "energy_now")
+            if power_now and power_now > 0:
+                # power_now + energy_(now|full) -> seconds, if the kernel says
+                if status.lower() == "discharging" and energy_now is not None:
+                    empty = int(energy_now / power_now * 3600)
+                elif energy_now is not None:
+                    energy_full = self._read_number(bat / "energy_full")
+                    if energy_full is not None:
+                        full = max(0, int((energy_full - energy_now) / power_now * 3600))
+                if status.lower() == "charging":
+                    rate_w = power_now / 1_000_000.0
+            else:
+                # Fallback for batteries that expose current_now + voltage_now instead.
+                current_now = self._read_number(bat / "current_now")
+                voltage_now = self._read_number(bat / "voltage_now")
+                if status.lower() == "charging" and current_now and voltage_now and current_now > 0 and voltage_now > 0:
+                    rate_w = current_now * voltage_now / 1_000_000_000_000.0
+            design_wh = None
+            design_uj = self._read_number(bat / "energy_full_design")
+            if design_uj is not None and design_uj > 0:
+                design_wh = round(design_uj / 1_000_000.0, 2)
+            else:
+                charge_design = self._read_number(bat / "charge_full_design")
+                voltage_min = self._read_number(bat / "voltage_min_design")
+                if charge_design and voltage_min and charge_design > 0 and voltage_min > 0:
+                    design_wh = round(charge_design * voltage_min / 1_000_000_000_000.0, 2)
+            cycles_raw = self._read_number(bat / "cycle_count")
+            charge_cycles = int(cycles_raw) if cycles_raw is not None and cycles_raw >= 0 else None
             battery = BatteryStat(
                 present=True, percent=percent, charging=charging,
+                fully_charged=fully_charged,
                 time_to_empty_seconds=empty, time_to_full_seconds=full,
+                energy_full_design_wh=design_wh, charge_cycles=charge_cycles,
+                charge_rate_w=round(rate_w, 2) if rate_w is not None else None,
             )
             provided.append("battery")
             break
@@ -483,6 +512,7 @@ class WindowsSystemMetrics(MetricsBackend):
                     present=True,
                     percent=pct,
                     charging=bool(status.ACLineStatus & 1) or bool(status.BatteryFlag & 8),
+                    fully_charged=bool(status.ACLineStatus & 1) and pct >= 100,
                     time_to_empty_seconds=life if life != 0xFFFFFFFF else None,
                 )
                 provided.append("battery")

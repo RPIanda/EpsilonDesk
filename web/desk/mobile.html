@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="./css/theme-package.css">
   <link rel="stylesheet" href="./css/mobile.css">
   <link rel="stylesheet" href="./css/radio-audio.css">
+  <link rel="stylesheet" href="./css/battery-panel.css">
 </head>
 <body>
   <svg width="0" height="0" class="svg-defs" aria-hidden="true" focusable="false">
@@ -48,9 +49,11 @@
           <span class="statusbar__slot" data-slot="sysmon" role="img" aria-label="系统资源">
             <span class="statusbar__nf" aria-hidden="true">&#xF0379;</span>
           </span>
-          <span class="statusbar__slot" data-slot="battery" role="img" aria-label="电池" hidden>
+          <button type="button" class="statusbar__slot" data-slot="battery"
+                  aria-label="电池" aria-haspopup="dialog" aria-controls="batteryPanel"
+                  aria-expanded="false" hidden>
             <span class="statusbar__nf" aria-hidden="true">&#xF0085;</span>
-          </span>
+          </button>
         </div>
       </header>
 

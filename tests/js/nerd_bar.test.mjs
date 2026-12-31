@@ -43,6 +43,7 @@ assert.equal(hex(nf.batteryIcon({ percent: 55, charging: false })), 'F007F');
 assert.equal(hex(nf.batteryIcon({ percent: 100, charging: false })), 'F0079');
 assert.equal(hex(nf.batteryIcon({ percent: 25, charging: true })), 'F0087');
 assert.equal(hex(nf.batteryIcon({ percent: 100, charging: true })), 'F0085');
+assert.equal(hex(nf.batteryIcon({ percent: 99, charging: false, fully_charged: true })), 'F0085');
 assert.equal(hex(nf.barBatteryIcon(null)), 'F0085');
 assert.equal(hex(nf.barBatteryIcon({ present: false, percent: 0, charging: false })), 'F0085');
 assert.equal(hex(nf.barNetworkIcon(true, 'full')), 'F0200');
@@ -69,6 +70,15 @@ assert.equal(nf.volumeLevelName(0.15, false), '低语');
 assert.equal(nf.volumeLevelName(0.1, false), '耳语');
 assert.equal(nf.volumeLevelName(0, false), '寂静');
 assert.equal(nf.volumeLevelName(1, true), '静音');
+assert.equal(nf.volumeLevelNameEn(1, false), 'Concert hall');
+assert.equal(nf.volumeLevelNameEn(0.9, false), 'Party mode');
+assert.equal(nf.volumeLevelNameEn(0.75, false), 'Cranked up');
+assert.equal(nf.volumeLevelNameEn(0.5, false), 'Steady groove');
+assert.equal(nf.volumeLevelNameEn(0.3, false), 'Easy listening');
+assert.equal(nf.volumeLevelNameEn(0.2, false), 'Murmur');
+assert.equal(nf.volumeLevelNameEn(0.05, false), 'Whisper');
+assert.equal(nf.volumeLevelNameEn(0, false), 'Silenced');
+assert.equal(nf.volumeLevelNameEn(1, true), 'Muted');
 
 /* ---- 3. Omarchy 格式化与状态机 ------------------------------------------ */
 assert.equal(nf.formatHeaderSpeed(100), '100mbit');
@@ -202,8 +212,8 @@ assert.match(js, /const resBox = h\('div\.island__res\[hidden\]'/, '资源下拉
 assert.match(js, /renderSysmon/, '资源槽百分比渲染必须恢复');
 assert.match(js, /renderResCard/, '资源面板渲染必须恢复');
 assert.match(js, /formatBytes, formatUptime/, '资源面板必须复用 dom.js 的格式化');
-assert.match(js, /if \(resOpen\) \{ renderResCard\(\); setCal\(false\); setNet\(false\); \}/,
-  '资源面板必须与日历/网口面板互斥');
+assert.match(js, /if \(resOpen\) \{ renderResCard\(\); setCal\(false\); setNet\(false\); setBatt\(false\); \}/,
+  '资源面板必须与日历/网口/电池面板互斥');
 assert.match(js, /\.island__res, \.island__slot\[data-slot="sysmon"\]/, '点外面必须收资源面板');
 assert.match(js, /if \(resOpen\) \{ ev\.stopPropagation\(\); setRes\(false\); \}/, 'Esc 必须收资源面板');
 assert.match(js, /nf\.barNetworkIcon\(connected, connectivity\)/, '顶栏网络槽必须用 F0200/F0202');

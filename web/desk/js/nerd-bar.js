@@ -46,6 +46,7 @@ export const NERD_FONT_CODEPOINTS = [
 /** BatteryStat ({present, percent 0-100, charging}) → 档位字形；无电池返回 ''. */
 export function batteryIcon(battery) {
   if (!battery || battery.present === false) return '';
+  if (battery.fully_charged) return BATTERY_FULLY_CHARGED;
   const percent = Number(battery.percent);
   const fraction = Number.isFinite(percent) ? Math.max(0, Math.min(1, percent / 100)) : 0;
   const index = Math.max(0, Math.min(9, Math.floor(fraction * 10)));
@@ -90,6 +91,21 @@ export function volumeLevelName(volume, muted) {
   if (p >= 30) return '轻松聆听';
   if (p >= 15) return '低语';
   return '耳语';
+}
+
+/** Omarchy audio/Model.js outputVolumeName (English copy, used by the Audio panel). */
+export function volumeLevelNameEn(volume, muted) {
+  if (muted) return 'Muted';
+  const v = Number(volume);
+  const p = Math.round((Number.isFinite(v) ? v : 0) * 100);
+  if (p === 0) return 'Silenced';
+  if (p >= 100) return 'Concert hall';
+  if (p >= 85) return 'Party mode';
+  if (p >= 70) return 'Cranked up';
+  if (p >= 50) return 'Steady groove';
+  if (p >= 30) return 'Easy listening';
+  if (p >= 15) return 'Murmur';
+  return 'Whisper';
 }
 
 /** 后端 status → 归一化 connectivity（后端未探测 captive portal 时只区分 full/none）。 */
