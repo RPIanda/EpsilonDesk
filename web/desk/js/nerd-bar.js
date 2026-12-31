@@ -5,7 +5,8 @@
    assets/fonts/jetbrains-mono-nerd-400.woff2 与同目录 LICENSE）。码位与
    Omarchy 上游对齐：显示器 md-monitor、网口 md-ethernet(-cable_off)、
    电池档位/充电、音量 Font Awesome 档位（audio/Panel.qml outputIcon）；
-   无电池设备固定用满电档电池字形，不再显示插头/市电。
+   无电池设备固定用满电+闪电电池字形（F0085），与参考图顶栏/电池面板一致，
+   不再显示插头/市电。
 
    下面这组纯函数逐条对应 Omarchy shell/plugins/panels/network/Model.js 与
    power/Model.js 的算法与文案，便于单测直接对账。
@@ -31,7 +32,7 @@ export const BATTERY_CHARGING_ICONS = [
   '\u{F0089}', '\u{F089E}', '\u{F008A}', '\u{F008B}', '\u{F0085}',
 ];
 export const BATTERY_FULLY_CHARGED = '\u{F0085}';
-export const NF_BATTERY_FALLBACK = BATTERY_DEFAULT_ICONS[9];  // F0079 满电档
+export const NF_BATTERY_FALLBACK = BATTERY_FULLY_CHARGED;  // F0085 满电+闪电方形档
 
 /** 字体子集覆盖的全部码位（与 assets/fonts/jetbrains-mono-nerd-400.woff2 一致）。 */
 export const NERD_FONT_CODEPOINTS = [

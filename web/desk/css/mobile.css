@@ -45,7 +45,7 @@
   --glass-strong: rgba(41, 46, 66, 0.94);
   --glass-edge: rgba(122, 162, 247, 0.18);
   --bar-h: 44px;
-  --status-h: 30px;
+  --status-h: 36px;
   --font-body: var(--font-mono), var(--font-cjk);
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -330,8 +330,10 @@ svg.ico { width: 18px; height: 18px; display: block; flex: none; }
 .statusbar__slot {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  min-width: 0;
+  min-width: 30px;
+  height: var(--status-h);
   padding: 0;
   border: 0;
   background: none;
@@ -339,29 +341,21 @@ svg.ico { width: 18px; height: 18px; display: block; flex: none; }
   font: inherit;
   letter-spacing: 0.08em;
   white-space: nowrap;
+  touch-action: manipulation;
 }
 .statusbar__nf {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 22px;
+  height: 22px;
   font-family: "JetBrainsMono Nerd Font";
   font-style: normal;
   font-weight: 400;
   font-variant-ligatures: none;
-  font-size: 16px;
+  font-size: 22px;
   line-height: 1;
   color: #fff;
-}
-.statusbar__slot-v {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  background: #26282e;
-  color: #fff;
-  padding: 0 3px;
-  border-radius: 3px;
 }
 
 /* ---------- Touch Bar (between desktop and keyboard): app entry + quick items ---------- */

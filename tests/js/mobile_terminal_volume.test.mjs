@@ -59,10 +59,10 @@ assert.doesNotMatch(radio, /muteBtn|radio-audio__mute/);
 {
   const right = mobileHtml.match(/<div class="statusbar__right">([\s\S]*?)<\/div>/);
   assert.ok(right, 'mobile.html 必须有 statusbar__right');
-  const order = ['data-slot="net"', 'data-slot="sysmon"', 'data-slot="battery"', 'id="statusbarRadio"']
+  const order = ['data-slot="net"', 'id="statusbarRadio"', 'data-slot="sysmon"', 'data-slot="battery"']
     .map((needle) => right[1].indexOf(needle));
   assert.ok(order.every((i) => i >= 0), '右簇必须包含网口/系统资源/电池/音量四槽');
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), '右簇顺序必须是 网口→系统资源→电池→音量');
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), '右簇顺序必须是 网口→音量→系统资源→电池');
   assert.ok(mobileHtml.indexOf('id="statusbarRadio"') > mobileHtml.indexOf('class="statusbar__right"'),
     '音量槽必须在顶栏右簇内');
 }
@@ -74,8 +74,8 @@ assert.match(mobileCss, /\.statusbar__clock \{[\s\S]*?padding: 0 4px;/);
 assert.match(mobileCss, /\.statusbar__right \{ display: inline-flex; align-items: center; gap: 4px;/);
 assert.match(mobileCss, /\.statusbar__slot \{[\s\S]*?gap: 2px;/);
 assert.match(radioCss, /\.statusbar__radio \.radio-audio \{ gap: 0; \}/);
-assert.match(radioCss, /\.statusbar__radio \{[\s\S]*?--bar-ico: 1rem;/);
-assert.match(radioCss, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 1rem;[\s\S]*?height: 1rem;/);
+assert.match(radioCss, /\.statusbar__radio \{[\s\S]*?--bar-ico: 22px;/);
+assert.match(radioCss, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 30px;[\s\S]*?height: var\(--status-h, 36px\);/);
 assert.match(radioCss, /\.radio-audio__nf \{[\s\S]*?font-family: "JetBrainsMono Nerd Font"/);
 assert.match(radioCss, /\.radio-audio__nf \{[\s\S]*?font-size: var\(--bar-ico, 1rem\);/);
 assert.match(radioCss, /\.radio-volume \{[\s\S]*?position: absolute;[\s\S]*?top: 100%;/);

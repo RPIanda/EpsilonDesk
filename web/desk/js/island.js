@@ -73,7 +73,7 @@ export function createIsland() {
   // 不该被常驻时间占着）。日期仍只在 sbar 拉伸态长出。
   const pillDate = h('span.island__date');   // sbar 拉伸态才显（9月25日 周五），CSS 管显隐
   const wifiSlot = h('span.island__slot', { dataset: { state: 'off', slot: 'wifi' }, title: 'Wi-Fi' });
-  const batterySlot = h('span.island__slot[hidden]', { title: '供电' });
+  const batterySlot = h('span.island__slot[hidden]', { dataset: { slot: 'battery' }, title: '供电' });
   /* 中间区（规格第二章）：Idle 态留白，激活搜索/全览时由 island-launch.js 铺图标。
      它必须是胶囊里唯一吃 flex 的一段，两侧组件才在任何状态下都不挪窝。 */
   const centerBox = h('div.island__center', { dataset: { mode: 'idle' } });
@@ -172,8 +172,7 @@ export function createIsland() {
   const sysmonSlot = h('button.island__slot', {
     type: 'button', dataset: { slot: 'sysmon' },
     attrs: { 'aria-label': '系统资源', title: '系统资源' },
-  }, h('span.island__nf', { attrs: { 'aria-hidden': 'true' } }, nf.NF_MONITOR),
-  h('span.island__slot-v'));
+  }, h('span.island__nf', { attrs: { 'aria-hidden': 'true' } }, nf.NF_MONITOR));
   const resBox = h('div.island__res[hidden]', { role: 'dialog', 'aria-label': '系统资源' });
   const barRight = h('span.island__right', {}, sysmonSlot);
   const calBox = h('div.island__cal[hidden]', { role: 'dialog', 'aria-label': '日历' });
@@ -411,9 +410,8 @@ export function createIsland() {
       island.classList.add('island--bar');
       if (open) setOpen(false);
       /* 网络/供电从左侧迁到右侧（用户口径：左边只留本项目标，右边一簇按
-         网口 → 显示器（系统资源）→ 电池 排列）。sbar 胶囊态退出时再搬回原位。 */
-      barRight.replaceChildren(wifiSlot, sysmonSlot, batterySlot);
-      if (barExtra) barRight.appendChild(barExtra);
+         网口 → 音量 → 系统资源 → 电池 排列）。sbar 胶囊态退出时再搬回原位。 */
+      arrangeBarRight();
       clockBtn.textContent = clockParts().hm;
       clearInterval(barClockTimer);
       barClockTimer = setInterval(renderClock, 20000);
@@ -436,22 +434,31 @@ export function createIsland() {
     renderSysmon();
   }
 
-  /** 顶栏右侧扩展槽：不参与网络/供电搬迁，只在 bar 态挂到右簇末尾。 */
+  /** 顶栏右簇顺序：网口 → 音量（扩展槽）→ 系统资源 → 电池。 */
+  function arrangeBarRight() {
+    const slots = [wifiSlot];
+    if (barExtra) slots.push(barExtra);
+    slots.push(sysmonSlot, batterySlot);
+    barRight.replaceChildren(...slots);
+  }
+
+  /** 顶栏右侧扩展槽：不参与网络/供电搬迁，挂在网口与系统资源之间（音量槽位）。 */
   function setBarExtra(node) {
     const next = node || null;
     if (next === barExtra) return;
     if (barExtra && barExtra.parentNode) barExtra.parentNode.removeChild(barExtra);
     barExtra = next;
-    if (barExtra && barOn) barRight.appendChild(barExtra);
+    if (barExtra && barOn) arrangeBarRight();
   }
 
-  /** 顶栏右侧「系统资源」槽（2026-11-28 用户更正：是系统资源，不是文件管理器）。 */
+  /** 顶栏右侧「系统资源」槽（2026-11-28 用户更正：是系统资源，不是文件管理器）。
+      顶部状态栏只显示图标，读数留在下拉面板里。 */
   function renderSysmon() {
-    const v = sysmonSlot.querySelector('.island__slot-v');
     const pct = metrics && metrics.cpu ? metrics.cpu.usage_percent : null;
     sysmonSlot.dataset.state = pct === null ? 'unknown' : 'on';
-    if (v) v.textContent = pct === null ? '' : `${Math.round(pct)}%`;
-    sysmonSlot.title = pct === null ? '系统资源：暂无数据' : `CPU ${Math.round(pct)}%`;
+    const label = pct === null ? '系统资源：暂无数据' : `系统资源 · CPU ${Math.round(pct)}%`;
+    sysmonSlot.title = label;
+    sysmonSlot.setAttribute('aria-label', label);
     if (resOpen) renderResCard();
   }
 

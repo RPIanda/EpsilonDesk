@@ -183,7 +183,7 @@ assert.match(main, /island\?\.setBarExtra\?\.\(radioAudio\.element\);/);
 assert.match(mobile, /import \{ createRadioAudio \} from '\.\/radio-audio\.js';/);
 assert.match(mobile, /const radioAudio = createRadioAudio\(\);/);
 assert.match(mobile, /radioMount\.append\(radioAudio\.element\);\s*radioAudio\.useVolumePanel\(\);/);
-assert.match(island, /barRight\.replaceChildren\(wifiSlot, sysmonSlot, batterySlot\);\s*if \(barExtra\) barRight\.appendChild\(barExtra\);/);
+assert.match(island, /const slots = \[wifiSlot\];\s*if \(barExtra\) slots\.push\(barExtra\);\s*slots\.push\(sysmonSlot, batterySlot\);\s*barRight\.replaceChildren\(\.\.\.slots\);/);
 assert.match(island, /function setBarExtra\(node\)/);
 assert.match(island, /setBarExtra,/);
 
@@ -195,16 +195,16 @@ assert.match(mobileHtml, /<link rel="stylesheet" href="\.\/css\/radio-audio\.css
 {
   const right = mobileHtml.match(/<div class="statusbar__right">([\s\S]*?)<\/div>/);
   assert.ok(right, 'mobile.html 必须有 statusbar__right 右簇');
-  const slots = ['data-slot="net"', 'data-slot="sysmon"', 'data-slot="battery"', 'id="statusbarRadio"'];
+  const slots = ['data-slot="net"', 'id="statusbarRadio"', 'data-slot="sysmon"', 'data-slot="battery"'];
   const pos = slots.map((needle) => right[1].indexOf(needle));
   assert.ok(pos.every((i) => i >= 0), '右簇必须同时包含网口/系统资源/电池/音量四槽');
-  assert.deepEqual(pos, [...pos].sort((a, b) => a - b), '手机顶栏右簇顺序必须是 网口→系统资源→电池→音量');
+  assert.deepEqual(pos, [...pos].sort((a, b) => a - b), '手机顶栏右簇顺序必须是 网口→音量→系统资源→电池');
   assert.ok(mobileHtml.indexOf('id="statusbarRadio"') > mobileHtml.indexOf('class="statusbar__right"'),
     '音量槽必须挂在右簇，不能再留在左侧');
 }
 assert.match(css, /\.statusbar__radio \{/);
-assert.match(css, /--bar-ico: 1rem;/);
-assert.match(css, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 1rem;[\s\S]*?height: 1rem;/);
+assert.match(css, /--bar-ico: 22px;/);
+assert.match(css, /\.statusbar__radio \.radio-audio__btn \{[\s\S]*?width: 30px;[\s\S]*?height: var\(--status-h, 36px\);/);
 
 assert.match(css, /\.radio-audio__btn\[hidden\] \{ display: none; \}/);
 assert.match(css, /\.radio-audio__btn\[data-state="live"\]/);

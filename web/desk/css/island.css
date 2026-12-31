@@ -946,8 +946,8 @@ html[data-view="app"][data-desk-layout="ubuntu"] #island-root { display: none; }
    文档自己列出的备选「在岛内用名称文字临时替换该图标本身」，不遮终端也不出屏。
    ========================================================================== */
 .island {
-  --bar-h: 20px;              /* 2026-11-28 用户口径：就 20px，比原来的 22 再窄一档 */
-  --bar-hit: 20px;            /* 热区跟着条走：用户要的是「一条 20px」，隐形扩区会把点击点挪到条外 */
+  --bar-h: 28px;              /* 顶栏整体放大一档，方便平板触摸（参考图 28px 条高） */
+  --bar-hit: 28px;            /* 热区跟条同高，图标槽位同宽 28px */
   --island-accent: #e6e9f0;   /* 激活基准银白：搜索泛光 / 焦点描边 / 选中同用一枚 */
   --island-bar-bg: #000;      /* 纯黑与终端融合，不借 --sbar-bg 那层玻璃 */
 }
@@ -1040,7 +1040,7 @@ html[data-view="app"] .island--bar .island__pill {
    assets/epsilon.svg（261×201 的 crispEdges 像素件，透明底）。它比宽于高（1.3:1），
    方档会横向压掉三成，用户看过对照页后拍板**等比**：高度仍走 --bar-ico（16px），
    宽度交给图自己的比例（实测约 21px）。条上其余图标仍按 16×16，总口径不动。 */
-.island--bar { --bar-ico: 16px; }
+.island--bar { --bar-ico: 24px; }
 .island--bar .island__brand svg,
 .island--bar .island__right .island__slot svg {
   width: var(--bar-ico);
@@ -1057,9 +1057,9 @@ html[data-view="app"] .island--bar .island__pill {
      形状与原五档蓝 SVG/favicon 保持原样。 */
   filter: brightness(0) invert(1);
 }
-/* 顶栏右侧三槽的白色线性字形：槽位方档仍走 --bar-ico 保对齐。
-   2026-12-20 用户「不是这样变细」：缩字号不是变细，字形恢复统一口径 --bar-ico
-   （16px），字体/字重不变（仍 400），笔画观感沿用原字号。 */
+/* 顶栏右侧四槽的白色线性字形：槽位方档仍走 --bar-ico 保对齐。
+   --bar-ico 24px 时各 Nerd Font 字形墨迹约 14–15px（网口/显示器/电池+闪电/喇叭同级），
+   与参考图顶栏图标大小观感一致；字体/字重不变（仍 400），白色线性风格。 */
 .island--bar .island__nf {
   display: inline-flex;
   align-items: center;
@@ -1071,19 +1071,15 @@ html[data-view="app"] .island--bar .island__pill {
   color: #fff;
 }
 .island--bar .island__slot[data-open="true"] .island__nf { color: var(--island-accent); }
-.island--bar .island__right { gap: var(--sp-3); margin-left: auto; }
-.island--bar .island__slot { gap: 3px; }
-.island--bar .island__slot-v {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  letter-spacing: var(--ls-label);
-  /* 2026-11-28 用户「右上角那个资源管理器那里，不是写着百分比吗？那个是白底的，
-     把它变成深灰色，然后字体是白色的，这样反差出来就好了」：条体是纯黑，读数
-     自己垫一层深灰、字给纯白，数字才从条里立得住。 */
-  background: #26282e;
-  color: #fff;
-  padding: 0 3px;
-  border-radius: 3px;
+.island--bar .island__right { gap: 2px; margin-left: auto; }
+.island--bar .island__slot {
+  justify-content: center;
+  gap: 0;
+  min-width: var(--bar-hit);
+  height: var(--bar-hit);
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 .island--bar .island__clock {
   display: inline-flex;
@@ -1097,7 +1093,7 @@ html[data-view="app"] .island--bar .island__pill {
      BOXING 的数字是比例宽度（'1' 0.201em 对 '5' 0.403em，且无 tnum 特性），
      所以分钟换档时字串会宽窄呼吸——先照实装，真机量出摆幅再决定要不要补格。 */
   font-family: "BOXING", "Chakra Petch", var(--font-mono);
-  font-size: var(--text-xs);
+  font-size: 13px;
   letter-spacing: var(--ls-label);
   cursor: pointer;
 }

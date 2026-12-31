@@ -15,7 +15,7 @@ const hex = (ch) => ch.codePointAt(0).toString(16).toUpperCase();
 assert.equal(hex(nf.NF_MONITOR), 'F0379', '系统资源槽必须是 md-monitor U+F0379');
 assert.equal(hex(nf.NF_ETHERNET), 'F0200', '网口字形必须是 md-ethernet U+F0200');
 assert.equal(hex(nf.NF_ETHERNET_OFF), 'F0202', '受限/断开必须是 md-ethernet_cable_off U+F0202');
-assert.equal(hex(nf.NF_BATTERY_FALLBACK), 'F0079', '无电池设备回退必须是满电档 md-battery U+F0079');
+assert.equal(hex(nf.NF_BATTERY_FALLBACK), 'F0085', '无电池设备回退必须是满电+闪电电池字形 U+F0085');
 assert.equal(hex(nf.NF_VOLUME_LOW), 'F026', '低音量字形必须是 fa-volume_off U+F026');
 assert.equal(hex(nf.NF_VOLUME_MEDIUM), 'F027', '中音量字形必须是 fa-volume_low U+F027');
 assert.equal(hex(nf.NF_VOLUME_HIGH), 'F028', '高音量字形必须是 fa-volume_up U+F028');
@@ -43,8 +43,8 @@ assert.equal(hex(nf.batteryIcon({ percent: 55, charging: false })), 'F007F');
 assert.equal(hex(nf.batteryIcon({ percent: 100, charging: false })), 'F0079');
 assert.equal(hex(nf.batteryIcon({ percent: 25, charging: true })), 'F0087');
 assert.equal(hex(nf.batteryIcon({ percent: 100, charging: true })), 'F0085');
-assert.equal(hex(nf.barBatteryIcon(null)), 'F0079');
-assert.equal(hex(nf.barBatteryIcon({ present: false, percent: 0, charging: false })), 'F0079');
+assert.equal(hex(nf.barBatteryIcon(null)), 'F0085');
+assert.equal(hex(nf.barBatteryIcon({ present: false, percent: 0, charging: false })), 'F0085');
 assert.equal(hex(nf.barNetworkIcon(true, 'full')), 'F0200');
 assert.equal(hex(nf.barNetworkIcon(false, 'none')), 'F0202');
 assert.equal(hex(nf.barNetworkIcon(true, 'portal')), 'F0202');
@@ -166,7 +166,8 @@ assert.match(resBlock[0], /border-radius: 4px;/,
   '资源面板圆角必须与网口面板同套 4px');
 assert.doesNotMatch(resBlock[0], /border-radius: 8px;|background: var\(--island-bar-bg\);/,
   '资源面板不许带回旧的实底 + 8px 圆角');
-assert.match(css, /\.island--bar \.island__slot-v \{/, '资源槽百分比样式必须恢复');
+assert.doesNotMatch(css, /\.island--bar \.island__slot-v/, '顶栏资源槽不再挂百分比文本');
+assert.doesNotMatch(js, /\.island__slot-v/, '顶栏资源槽不再渲染百分比文本');
 assert.match(css, /\.island__app\[data-focus="true"\] \{[\s\S]*?outline: 1px solid rgba\(230, 233, 240, 0\.42\);/,
   '应用排选中框改成淡浅灰');
 assert.doesNotMatch(css, /\.island__app\[data-focus="true"\] \{[\s\S]*?outline: 1px solid var\(--island-accent\);/,
@@ -192,8 +193,8 @@ assert.match(css, /\.island__launch \.island__app\[data-focus="true"\]:hover \{ 
 /* ---- 6. island.js / api.js / 路由接线 ---------------------------------- */
 assert.match(js, /import \* as nf from '\.\/nerd-bar\.js';/);
 assert.match(js, /nf\.NF_MONITOR/, '系统资源槽必须用 md-monitor U+F0379');
-assert.match(js, /barRight\.replaceChildren\(wifiSlot, sysmonSlot, batterySlot\)/,
-  '顶栏右簇顺序必须是网口 → 显示器 → 电池');
+assert.match(js, /const slots = \[wifiSlot\];\s*if \(barExtra\) slots\.push\(barExtra\);\s*slots\.push\(sysmonSlot, batterySlot\);\s*barRight\.replaceChildren\(\.\.\.slots\);/,
+  '顶栏右簇顺序必须是网口 → 音量 → 系统资源 → 电池');
 assert.match(js, /const sysmonSlot = h\('button\.island__slot'/, '资源槽必须是可点击按钮');
 assert.match(js, /sysmonSlot\.addEventListener\('click',[\s\S]*?setRes\(!resOpen\);/,
   '资源槽点击必须切换资源下拉面板');

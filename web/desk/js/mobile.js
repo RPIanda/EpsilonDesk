@@ -177,7 +177,6 @@ const statusbar = $('#statusbar');
 const netSlot = $('[data-slot="net"]', statusbar);
 const sysSlot = $('[data-slot="sysmon"]', statusbar);
 const batSlot = $('[data-slot="battery"]', statusbar);
-const sysVal = $('.statusbar__slot-v', sysSlot);
 let wifiLink = null;
 let netInfo = null;
 let metricsState = { has: false, battery: null, cpu: null };
@@ -199,14 +198,10 @@ function renderNet() {
 function renderSysmon() {
   const pct = metricsState.cpu;
   if (typeof pct === 'number' && Number.isFinite(pct)) {
-    sysVal.hidden = false;
-    sysVal.textContent = Math.round(pct) + '%';
     sysSlot.dataset.state = 'on';
     sysSlot.setAttribute('aria-label', '系统资源 CPU ' + Math.round(pct) + '%');
-    sysSlot.title = 'CPU ' + Math.round(pct) + '%';
+    sysSlot.title = '系统资源 · CPU ' + Math.round(pct) + '%';
   } else {
-    sysVal.hidden = true;
-    sysVal.textContent = '';
     sysSlot.dataset.state = 'unknown';
     sysSlot.setAttribute('aria-label', '系统资源');
     sysSlot.title = '系统资源：暂无数据';

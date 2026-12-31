@@ -26,15 +26,17 @@
   --island-accent: currentColor;
   --shadow-float: 0 2px 8px color-mix(in srgb, var(--c-bg) 55%, transparent),
     0 24px 64px color-mix(in srgb, var(--c-bg) 65%, transparent);
-  --bar-ico: 1rem;
+  --bar-ico: 22px;
 }
 
 .statusbar__radio .radio-audio { gap: 0; }
 
-/* 手机状态栏四枚图标同尺寸同间距（16px 字形、4px 间隙），不再另起大一号按钮。 */
+/* 手机状态栏音量槽与其它槽同尺寸同热区：图标 22px、热区 30×36 便于触控。 */
 .statusbar__radio .radio-audio__btn {
-  width: 1rem;
-  height: 1rem;
+  width: 30px;
+  height: var(--status-h, 36px);
+  min-width: 30px;
+  justify-content: center;
 }
 
 .radio-audio__btn {
