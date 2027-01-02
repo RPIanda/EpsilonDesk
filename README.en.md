@@ -11,37 +11,61 @@ It targets headless Linux servers, low-memory single-board computers and handhel
 EpsilonDesk with the pixel starfield wallpaper:
 
 <p align="center">
-  <img src="docs/images/01-system-resources.png" width="100%" alt="System resources">
+  <img src="docs/images/01-desktop.jpg" width="100%" alt="Desktop">
+  <br><br>
+  <b>Desktop</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/02-system-resources.jpg" width="100%" alt="System resources">
   <br><br>
   <b>System resources</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/02-ethernet.png" width="100%" alt="Network">
+  <img src="docs/images/03-network.jpg" width="100%" alt="Network">
   <br><br>
   <b>Network</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/06-terminal.png" width="100%" alt="Terminal">
+  <img src="docs/images/04-audio.jpg" width="100%" alt="Audio">
+  <br><br>
+  <b>Audio</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/05-battery.jpg" width="100%" alt="Battery">
+  <br><br>
+  <b>Battery</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/06-terminal.jpg" width="100%" alt="Terminal">
   <br><br>
   <b>Terminal</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/04-btop.png" width="100%" alt="btop">
+  <img src="docs/images/07-fastfetch.jpg" width="100%" alt="fastfetch">
+  <br><br>
+  <b>fastfetch</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/08-btop.jpg" width="100%" alt="btop">
   <br><br>
   <b>btop</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/05-pnana.png" width="100%" alt="Pnana">
+  <img src="docs/images/09-pnana.jpg" width="100%" alt="Pnana">
   <br><br>
   <b>Pnana</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/03-rig-radio.png" width="100%" alt="rig radio">
+  <img src="docs/images/10-rig-radio.jpg" width="100%" alt="rig radio">
   <br><br>
   <b>rig radio</b>
 </p>

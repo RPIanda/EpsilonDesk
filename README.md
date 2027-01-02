@@ -11,37 +11,61 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 像素星空壁纸下的 EpsilonDesk 界面：
 
 <p align="center">
-  <img src="docs/images/01-system-resources.png" width="100%" alt="系统资源">
+  <img src="docs/images/01-desktop.jpg" width="100%" alt="桌面">
+  <br><br>
+  <b>桌面</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/02-system-resources.jpg" width="100%" alt="系统资源">
   <br><br>
   <b>系统资源</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/02-ethernet.png" width="100%" alt="网络">
+  <img src="docs/images/03-network.jpg" width="100%" alt="网络">
   <br><br>
   <b>网络</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/06-terminal.png" width="100%" alt="终端">
+  <img src="docs/images/04-audio.jpg" width="100%" alt="音频">
+  <br><br>
+  <b>音频</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/05-battery.jpg" width="100%" alt="电池">
+  <br><br>
+  <b>电池</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/06-terminal.jpg" width="100%" alt="终端">
   <br><br>
   <b>终端</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/04-btop.png" width="100%" alt="btop">
+  <img src="docs/images/07-fastfetch.jpg" width="100%" alt="fastfetch">
+  <br><br>
+  <b>fastfetch</b>
+</p>
+
+<p align="center">
+  <img src="docs/images/08-btop.jpg" width="100%" alt="btop">
   <br><br>
   <b>btop</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/05-pnana.png" width="100%" alt="Pnana">
+  <img src="docs/images/09-pnana.jpg" width="100%" alt="Pnana">
   <br><br>
   <b>Pnana</b>
 </p>
 
 <p align="center">
-  <img src="docs/images/03-rig-radio.png" width="100%" alt="rig 电台">
+  <img src="docs/images/10-rig-radio.jpg" width="100%" alt="rig 电台">
   <br><br>
   <b>rig 电台</b>
 </p>
