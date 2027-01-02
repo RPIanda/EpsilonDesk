@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>EpsilonDesk · README 离线版</title>
+<title>EpsilonDesk</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -17,7 +17,6 @@
   --inline-code-bg: rgba(175, 184, 193, 0.2);
   --link: #0969da;
   --row-alt: #f6f8fa;
-  --banner-bg: #f6f8fa;
   --mark-bg: #fff8c5;
 }
 @media (prefers-color-scheme: dark) {
@@ -31,7 +30,6 @@
     --inline-code-bg: rgba(101, 108, 118, 0.2);
     --link: #4493f8;
     --row-alt: #151b23;
-    --banner-bg: #151b23;
     --mark-bg: #3b2300;
   }
 }
@@ -51,27 +49,8 @@ body {
 .page {
   max-width: 1012px;
   margin: 0 auto;
-  padding: 0 32px 64px;
+  padding: 32px 32px 64px;
 }
-.offline-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 0 -32px 24px;
-  padding: 10px 32px;
-  background: var(--banner-bg);
-  border-bottom: 1px solid var(--border-soft);
-  font-size: 13px;
-  color: var(--muted);
-}
-.offline-banner .offline-title {
-  font-weight: 600;
-  color: var(--fg);
-}
-.offline-banner a { color: var(--link); text-decoration: none; }
-.offline-banner a:hover { text-decoration: underline; }
 .markdown-body { word-wrap: break-word; }
 .markdown-body::before { display: table; content: ""; }
 .markdown-body::after { display: table; clear: both; content: ""; }
@@ -194,21 +173,10 @@ body {
   box-shadow: inset 0 -1px 0 var(--border);
 }
 .markdown-body mark { background-color: var(--mark-bg); color: var(--fg); }
-.offline-footer {
-  margin-top: 48px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-soft);
-  font-size: 13px;
-  color: var(--muted);
-}
-.offline-footer a { color: var(--link); text-decoration: none; }
-.offline-footer a:hover { text-decoration: underline; }
 @media (max-width: 767px) {
-  .page { padding: 0 16px 48px; }
-  .offline-banner { margin: 0 -16px 16px; padding: 10px 16px; }
+  .page { padding: 16px 16px 48px; }
 }
 @media print {
-  .offline-banner { display: none; }
   .page { max-width: none; padding: 0; }
   .markdown-body pre { white-space: pre-wrap; }
 }
@@ -216,7 +184,6 @@ body {
 </head>
 <body>
 <div class="page">
-<header class="offline-banner"><span class="offline-title">EpsilonDesk · README 离线版</span><span>单文件离线快照 · <a href="https://github.com/RPianda/EpsilonDesk" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a></span></header>
 <article class="markdown-body">
 <h1 id="epsilondesk">EpsilonDesk</h1>
 <p><a href="https://github.com/RPianda/EpsilonDesk/blob/main/README.en.md" target="_blank" rel="noopener noreferrer">English</a> | 中文</p>
@@ -497,7 +464,6 @@ MOTION.md               动效规范
 <h2 id="license">License</h2>
 <p>本项目采用 <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial 1.0.0</a> 许可：允许非商业使用与自由分发；商业使用需另行获得作者授权。全文见 <a href="https://github.com/RPianda/EpsilonDesk/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">LICENSE</a>。</p>
 </article>
-<footer class="offline-footer">本页是 <a href="https://github.com/RPianda/EpsilonDesk" target="_blank" rel="noopener noreferrer">RPianda/EpsilonDesk</a> README.md 的离线单文件版本（基于 main@<code>9090d3b</code>），生成于 2027-01-02。CSS 与图片已全部内嵌，无任何外部资源请求，双击即可离线阅读；页面中的链接保留原地址，点击将联网跳转。</footer>
 </div>
 </body>
 </html>
