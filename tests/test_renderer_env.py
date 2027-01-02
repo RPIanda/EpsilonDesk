@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import types
 import unittest
 from pathlib import Path
 
@@ -14,7 +15,12 @@ from edesk.backends.renderer_webkitgtk import (  # noqa: E402
     EXIT_WEB_CRASH,
     PROBE_HANG_SECONDS,
     WEB_CRASH_STRIKE_LIMIT,
+    _build_settings,
     _exit_message,
+    build_diag_script,
+    describe_render_flags,
+    force_accelerated_compositing,
+    parse_probe_report,
     prefer_cairo_under_software_gl,
     probe_stalled,
     record_probe_ack,
@@ -53,6 +59,111 @@ class PreferCairoUnderSoftwareGlTests(unittest.TestCase):
         env = {'LIBGL_ALWAYS_SOFTWARE': '0'}
         self.assertFalse(prefer_cairo_under_software_gl(env))
         self.assertNotIn('GSK_RENDERER', env)
+
+
+class ForceAcceleratedCompositingTests(unittest.TestCase):
+    def test_a_real_gpu_gets_the_force_switch(self):
+        env = {'WAYLAND_DISPLAY': 'wayland-0'}
+        self.assertTrue(force_accelerated_compositing(env))
+        self.assertEqual(env['WEBKIT_FORCE_COMPOSITING_MODE'], '1')
+
+    def test_software_gl_fallback_stays_software(self):
+        env = {'LIBGL_ALWAYS_SOFTWARE': '1'}
+        prefer_cairo_under_software_gl(env)
+        self.assertFalse(force_accelerated_compositing(env))
+        self.assertNotIn('WEBKIT_FORCE_COMPOSITING_MODE', env)
+        self.assertEqual(env['WEBKIT_DISABLE_COMPOSITING_MODE'], '1')
+
+    def test_disable_switch_is_a_veto(self):
+        env = {'WEBKIT_DISABLE_COMPOSITING_MODE': '1'}
+        self.assertFalse(force_accelerated_compositing(env))
+        self.assertNotIn('WEBKIT_FORCE_COMPOSITING_MODE', env)
+
+    def test_explicit_zero_disable_is_not_a_veto(self):
+        env = {'WEBKIT_DISABLE_COMPOSITING_MODE': '0'}
+        self.assertTrue(force_accelerated_compositing(env))
+        self.assertEqual(env['WEBKIT_FORCE_COMPOSITING_MODE'], '1')
+
+    def test_an_explicit_force_value_is_left_alone(self):
+        env = {'WEBKIT_FORCE_COMPOSITING_MODE': '0'}
+        self.assertFalse(force_accelerated_compositing(env))
+        self.assertEqual(env['WEBKIT_FORCE_COMPOSITING_MODE'], '0')
+
+
+class BuildSettingsTests(unittest.TestCase):
+    class _Settings:
+        def __init__(self):
+            self.props = {}
+
+        def set_property(self, name, value):
+            self.props[name] = value
+
+    def test_requests_the_always_hardware_acceleration_policy(self):
+        settings = self._Settings()
+        webkit = types.SimpleNamespace(
+            Settings=lambda: settings,
+            HardwareAccelerationPolicy=types.SimpleNamespace(ALWAYS='always'),
+        )
+        built = _build_settings(webkit)
+        self.assertIs(built, settings)
+        self.assertEqual(settings.props['hardware-acceleration-policy'], 'always')
+
+    def test_missing_policy_enum_is_tolerated(self):
+        settings = self._Settings()
+        webkit = types.SimpleNamespace(Settings=lambda: settings)
+        built = _build_settings(webkit)
+        self.assertIs(built, settings)
+        self.assertNotIn('hardware-acceleration-policy', settings.props)
+
+
+class ProbeReportTests(unittest.TestCase):
+    def test_a_combined_report_splits_into_focus_and_items(self):
+        raw = (
+            '{"focus":{"tag":"TEXTAREA","cls":"","id":"kbd","termKbd":true,'
+            '"termWin":true},"items":["jserr boom",42]}'
+        )
+        focus, items = parse_probe_report(raw)
+        self.assertEqual(focus['tag'], 'TEXTAREA')
+        self.assertTrue(focus['termKbd'])
+        self.assertEqual(items, ['jserr boom', '42'])
+
+    def test_malformed_answers_degrade_to_empty_data(self):
+        for raw in ('', None, 'not json', '[]', '{"focus":"x","items":3}'):
+            with self.subTest(raw=raw):
+                self.assertEqual(parse_probe_report(raw), ({}, []))
+
+
+class DiagScriptTests(unittest.TestCase):
+    def test_default_script_has_no_websocket_hooks(self):
+        script = build_diag_script()
+        self.assertNotIn('WebSocket', script)
+        self.assertIn('__ldBuf', script)
+        self.assertIn('window.onerror', script)
+        self.assertIn('focusin', script)
+
+    def test_verbose_script_restores_the_websocket_hooks(self):
+        script = build_diag_script(verbose=True)
+        self.assertIn('WebSocket.prototype.send', script)
+        self.assertIn('ws-recv', script)
+        self.assertIn('wshook-fail', script)
+
+
+class DescribeRenderFlagsTests(unittest.TestCase):
+    def test_no_render_switches_reports_unset(self):
+        self.assertEqual(describe_render_flags({'WAYLAND_DISPLAY': 'wayland-0'}), 'unset')
+
+    def test_lists_known_switches_in_fixed_order(self):
+        env = {
+            'GSK_RENDERER': 'cairo',
+            'WEBKIT_DISABLE_COMPOSITING_MODE': '1',
+            'WEBKIT_FORCE_COMPOSITING_MODE': '1',
+            'WAYLAND_DISPLAY': 'wayland-0',
+        }
+        self.assertEqual(
+            describe_render_flags(env),
+            'WEBKIT_FORCE_COMPOSITING_MODE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 '
+            'GSK_RENDERER=cairo',
+        )
 
 
 class RecordWebProcessCrashTests(unittest.TestCase):

@@ -72,6 +72,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import importlib
+import json
 import logging
 import os
 import signal
@@ -199,7 +200,8 @@ EXIT_WEB_CRASH = 6
 WEB_CRASH_STRIKE_LIMIT = 8
 
 #: Seconds an *active* window tolerates silence from the injected probe
-#: (probe_tick evaluates focus_js every 2s; a live page answers every tick).
+#: (probe_tick sends the combined keepalive/focus probe every 2s; a live page
+#: answers every tick).
 #: Silence that long while the window is focused means the web process is
 #: hung, not merely throttled — reload it in-process instead of showing a
 #: frozen frame until somebody closes the window by hand (10-11 实测：点播放
@@ -569,6 +571,28 @@ def prefer_cairo_under_software_gl(env: MutableMapping[str, str]) -> bool:
         env['WEBKIT_SKIA_ENABLE_CPU_RENDERING'] = '1'
         changed = True
     return changed
+
+
+def force_accelerated_compositing(env: MutableMapping[str, str]) -> bool:
+    '''Opt the kiosk into GPU compositing unless an explicit switch opted out.
+
+    WEBKIT_FORCE_COMPOSITING_MODE=1 is WebKitGTK's documented "accelerated
+    compositing always on" switch. It is applied by default here so launch
+    paths that bypass systemd (the README's manual command, launcher scripts)
+    get the same GPU path as the unit. Two things stay untouched: a
+    WEBKIT_DISABLE_COMPOSITING_MODE other than "0" (the llvmpipe fallback set
+    by prefer_cairo_under_software_gl, or a low-memory board's drop-in),
+    because WebKit's HardwareAccelerationManager checks that veto first and
+    software compositing is deliberate there; and any explicit
+    WEBKIT_FORCE_COMPOSITING_MODE, so an operator can still set it to 0.
+    '''
+    disabled = env.get('WEBKIT_DISABLE_COMPOSITING_MODE')
+    if disabled not in (None, '', '0'):
+        return False
+    if 'WEBKIT_FORCE_COMPOSITING_MODE' in env:
+        return False
+    env['WEBKIT_FORCE_COMPOSITING_MODE'] = '1'
+    return True
 
 
 #: WebKitGTK 6.0 ships its own resident memory governor for the web process; these
@@ -1033,6 +1057,7 @@ class WebKitGtkRendererBackend(RendererBackend):
             # claim the opposite.
             env.pop(SANDBOX_ENV_VAR, None)
         prefer_cairo_under_software_gl(env)
+        force_accelerated_compositing(env)
         return env
 
     def _spawn(self, argv: Sequence[str], env: Mapping[str, str]) -> Any:
@@ -1289,6 +1314,15 @@ def _build_settings(webkit: Any) -> Any:
     # The panel is served from loopback; there is nothing to prefetch.
     _try_set(settings, 'enable-dns-prefetching', False)
     _try_set(settings, 'auto-load-images', True)
+    # Explicitly request GPU compositing through the supported setting (the
+    # env switch only covers builds that still read it). Under software GL
+    # WebKit's HardwareAccelerationManager already vetoed acceleration, so
+    # the setter is a harmless no-op there.
+    policy = getattr(
+        getattr(webkit, 'HardwareAccelerationPolicy', None), 'ALWAYS', None
+    )
+    if policy is not None:
+        _try_set(settings, 'hardware-acceleration-policy', policy)
     return settings
 
 
@@ -1383,6 +1417,90 @@ def probe_stalled(
     return (now - last) >= timeout
 
 
+def build_diag_script(*, verbose: bool = False) -> str:
+    '''JS injected at load-finished: page errors, warnings and focus changes.
+
+    The WebSocket hooks stay behind verbose (DEBUG) because they JSON.parse
+    every frame the page sends or receives, doubling parse work on the page
+    main thread for each keystroke and each output chunk. The default kiosk
+    logger keeps that cost out of the typing path.
+    '''
+    ws_hooks = ''
+    if verbose:
+        ws_hooks = (
+            "try{var os=WebSocket.prototype.send;WebSocket.prototype.send=function(d){"
+            "try{var o=JSON.parse(d);if(o&&o.type&&String(o.type).indexOf('term.')===0)"
+            "push('ws-send',[o.type,o.session_id||'',(o.data||'').slice(0,24)]);}catch(e){}"
+            "return os.apply(this,arguments);};"
+            "var oam=Object.getOwnPropertyDescriptor(WebSocket.prototype,'onmessage');"
+            "if(oam&&oam.set){Object.defineProperty(WebSocket.prototype,'onmessage',{"
+            "configurable:true,get:oam.get,set:function(fn){"
+            "oam.set.call(this,function(ev){try{var m=JSON.parse(ev.data);"
+            "if(m&&m.type&&String(m.type).indexOf('term.')===0)"
+            "push('ws-recv',[m.type,m.session_id||'',m.error||'']);}catch(e){}"
+            "return fn.apply(this,arguments);});}});}"
+            "}catch(e){push('wshook-fail',[e]);}"
+        )
+    return (
+        "(function(){if(window.__ldProbe)return;"
+        "window.__ldProbe=1;window.__ldBuf=[];"
+        "var push=function(tag,a){"
+        "try{window.__ldBuf.push(tag+' '+Array.prototype.slice.call(a).map(String).join(' '));"
+        "if(window.__ldBuf.length>200)window.__ldBuf.shift();}catch(e){}};"
+        "window.onerror=function(m,s,l){push('jserr',[m,s,l]);};"
+        "window.addEventListener('unhandledrejection',function(e){"
+        "push('reject',[e.reason&&e.reason.message||e.reason]);});"
+        "['error','warn'].forEach(function(k){"
+        "var o=console[k];console[k]=function(){push(k,arguments);o.apply(console,arguments);};"
+        "});"
+        "window.addEventListener('focusin',function(e){"
+        "var t=e.target;push('focusin',[t.tagName,t.className,t.id]);},true);"
+        f'{ws_hooks}'
+        "})()"
+    )
+
+
+def parse_probe_report(raw: str) -> tuple[dict[str, Any], list[str]]:
+    '''Split one probe answer into ``(focus_snapshot, buffered_events)``.
+
+    The injected probe sends keepalive, focus and the diagnostics buffer in a
+    single JSON object, so one evaluate_javascript round-trip covers what used
+    to be three. Malformed answers degrade to empty data instead of raising
+    inside a GLib callback.
+    '''
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return {}, []
+    if not isinstance(data, dict):
+        return {}, []
+    focus = data.get('focus')
+    items = data.get('items')
+    return (
+        focus if isinstance(focus, dict) else {},
+        [str(item) for item in items] if isinstance(items, list) else [],
+    )
+
+
+def describe_render_flags(env: Mapping[str, str]) -> str:
+    '''One-line view of the variables that decide WebKitGTK's paint path.
+
+    Logged with the window-up line so the board's journal shows whether
+    compositing was forced or vetoed instead of leaving the operator to guess
+    from /proc/<pid>/environ.
+    '''
+    keys = (
+        'WEBKIT_FORCE_COMPOSITING_MODE',
+        'WEBKIT_DISABLE_COMPOSITING_MODE',
+        'WEBKIT_DISABLE_DMABUF_RENDERER',
+        'LIBGL_ALWAYS_SOFTWARE',
+        'GSK_RENDERER',
+        'WEBKIT_SKIA_ENABLE_CPU_RENDERING',
+    )
+    parts = [f'{key}={env[key]}' for key in keys if key in env]
+    return ' '.join(parts) if parts else 'unset'
+
+
 def run_kiosk_window(
     *,
     url: str,
@@ -1404,9 +1522,11 @@ def run_kiosk_window(
     '''
     logger = log if logger is None else logger
     # The launcher scripts run this module directly, which bypasses the parent's
-    # env builder, so the software-GL decision is repeated here against the real
-    # process environment ahead of GTK taking a renderer.
+    # env builder, so the software-GL decision and the GPU-compositing opt-in
+    # are repeated here against the real process environment ahead of GTK
+    # taking a renderer.
     prefer_cairo_under_software_gl(os.environ)
+    force_accelerated_compositing(os.environ)
 
     try:
         bindings = _load_bindings()
@@ -1440,7 +1560,13 @@ def run_kiosk_window(
         return EXIT_NO_DISPLAY
 
     origin = allowed_origin or origin_of(url)
-    state = {'retries': 0, 'crashes': 0, 'give_up': False, 'last_probe_ack': None}
+    state = {
+        'retries': 0,
+        'crashes': 0,
+        'give_up': False,
+        'last_probe_ack': None,
+        'probe_scheduled': False,
+    }
 
     try:
         settings = _build_settings(webkit)
@@ -1456,6 +1582,14 @@ def run_kiosk_window(
     except Exception as exc:
         logger.error('cannot create the WebView: %s: %s', type(exc).__name__, exc)
         return EXIT_RUNTIME
+
+    hw_policy = 'unknown'
+    policy_getter = getattr(settings, 'get_hardware_acceleration_policy', None)
+    if callable(policy_getter):
+        try:
+            hw_policy = str(getattr(policy_getter(), 'value_nick', '') or 'unknown')
+        except Exception:
+            hw_policy = 'unknown'
 
     def retry_load() -> bool:
         '''One delayed retry; returning False stops the GLib source.'''
@@ -1555,45 +1689,12 @@ def run_kiosk_window(
 
     # WebKit2GTK 6 dropped the console-message signal, so page diagnostics
     # are injected as JS: errors/focus events are buffered on window and
-    # polled back into the kiosk log.
-    diag_js = (
-        "(function(){if(window.__ldProbe)return;"
-        "window.__ldProbe=1;window.__ldBuf=[];"
-        "var push=function(tag,a){"
-        "try{window.__ldBuf.push(tag+' '+Array.prototype.slice.call(a).map(String).join(' '));"
-        "if(window.__ldBuf.length>200)window.__ldBuf.shift();}catch(e){}};"
-        "window.onerror=function(m,s,l){push('jserr',[m,s,l]);};"
-        "window.addEventListener('unhandledrejection',function(e){"
-        "push('reject',[e.reason&&e.reason.message||e.reason]);});"
-        "['error','warn'].forEach(function(k){"
-        "var o=console[k];console[k]=function(){push(k,arguments);o.apply(console,arguments);};"
-        "});"
-        "window.addEventListener('focusin',function(e){"
-        "var t=e.target;push('focusin',[t.tagName,t.className,t.id]);},true);"
-        "try{var os=WebSocket.prototype.send;WebSocket.prototype.send=function(d){"
-        "try{var o=JSON.parse(d);if(o&&o.type&&String(o.type).indexOf('term.')===0)"
-        "push('ws-send',[o.type,o.session_id||'',(o.data||'').slice(0,24)]);}catch(e){}"
-        "return os.apply(this,arguments);};"
-        "var oam=Object.getOwnPropertyDescriptor(WebSocket.prototype,'onmessage');"
-        "if(oam&&oam.set){Object.defineProperty(WebSocket.prototype,'onmessage',{"
-        "configurable:true,get:oam.get,set:function(fn){"
-        "oam.set.call(this,function(ev){try{var m=JSON.parse(ev.data);"
-        "if(m&&m.type&&String(m.type).indexOf('term.')===0)"
-        "push('ws-recv',[m.type,m.session_id||'',m.error||'']);}catch(e){}"
-        "return fn.apply(this,arguments);});}});}"
-        "}catch(e){push('wshook-fail',[e]);}"
-        "})()"
-    )
-    focus_js = (
-        "(function(){var a=document.activeElement;return JSON.stringify({"
-        "tag:a&&a.tagName,cls:a&&a.className,id:a&&a.id,"
-        "termKbd:!!document.querySelector('.term__kbd'),"
-        "termWin:!!document.querySelector('.term')});})()"
-    )
-    drain_js = (
-        "(function(){var b=window.__ldBuf||[];window.__ldBuf=[];"
-        "return JSON.stringify(b);})()"
-    )
+    # polled back into the kiosk log. The WebSocket hooks (which parse every
+    # frame the terminal sends or receives) only run at DEBUG.
+    is_enabled = getattr(logger, 'isEnabledFor', None)
+    verbose_probe = bool(is_enabled(logging.DEBUG)) if callable(is_enabled) else False
+    diag_js = build_diag_script(verbose=verbose_probe)
+
     # 节流期的存活证据入口（GLib tick → native poke）。conn.js 拥有 /ws socket，
     # beat 本应由页面自己发；但页面的 setInterval 会在 Media 暂停、页面空闲时被
     # WebKit 节流定时器队列一起冻结——那正是会话濒死的时刻。下面这条链路走的是
@@ -1602,11 +1703,19 @@ def run_kiosk_window(
     # backoff 卡住未重连的 socket）→ 服务端 RuntimeController 将其归为 BEAT
     # 存活信号，参与 beat=10 / missed=30 / grace=40 / recycle=45 四态裁决。
     # 本注入器职责收窄、仅此「证据入口」一项：不做任何状态裁决，也不新增
-    # 任何 Proof 类。
-    keepalive_js = (
-        "(function(){try{if(window.__ldKeepalive)window.__ldKeepalive();"
-        "}catch(e){}})()"
+    # 任何 Proof 类。一次 eval 同时带回存活 poke、焦点快照与诊断缓冲，把原来
+    # 每 tick 三次的 IPC 往返并成一次。
+    probe_js = (
+        "(function(){"
+        "try{if(window.__ldKeepalive)window.__ldKeepalive();}catch(e){}"
+        "var b=window.__ldBuf||[];window.__ldBuf=[];"
+        "var a=document.activeElement;"
+        "return JSON.stringify({focus:{tag:a&&a.tagName,cls:a&&a.className,"
+        "id:a&&a.id,termKbd:!!document.querySelector('.term__kbd'),"
+        "termWin:!!document.querySelector('.term')},items:b});})()"
     )
+
+    last_focus: dict[str, Any] | None = None
 
     def _eval(js: str, cb: Any = None) -> None:
         try:
@@ -1615,27 +1724,25 @@ def run_kiosk_window(
             logger.warning('evaluate_javascript failed: %s: %s',
                            type(exc).__name__, exc)
 
-    def on_probe_drained(view: Any, result: Any, *ud: Any) -> None:
-        try:
-            import json as _json
-            value = view.evaluate_javascript_finish(result)
-            if value is None or value.is_null() or value.is_undefined():
-                return
-            items = _json.loads(value.to_string())
-            for item in items:
-                logger.warning('page probe: %s', item)
-        except Exception as exc:
-            logger.warning('probe drain failed: %s: %s', type(exc).__name__, exc)
-
-    def on_focus_checked(view: Any, result: Any, *ud: Any) -> None:
+    def on_probe_report(view: Any, result: Any, *ud: Any) -> None:
+        nonlocal last_focus
         try:
             value = view.evaluate_javascript_finish(result)
             if value is None or value.is_null() or value.is_undefined():
                 return
+            focus, items = parse_probe_report(value.to_string())
             record_probe_ack(state, time.monotonic())
-            logger.warning('page focus: %s', value.to_string())
+            if focus and focus != last_focus:
+                last_focus = focus
+                logger.warning('page focus: %s', json.dumps(focus, ensure_ascii=False))
+            if items:
+                shown = [item[:240] for item in items[:8]]
+                line = ' | '.join(shown)
+                if len(items) > len(shown):
+                    line += f' (+{len(items) - len(shown)} more)'
+                logger.warning('page probe: %s', line)
         except Exception as exc:
-            logger.warning('focus probe failed: %s: %s', type(exc).__name__, exc)
+            logger.warning('probe report failed: %s: %s', type(exc).__name__, exc)
 
     def window_is_focused() -> bool:
         '''Whether the kiosk window currently holds focus.
@@ -1676,9 +1783,7 @@ def run_kiosk_window(
                 PROBE_HANG_SECONDS, retry_seconds, count, WEB_CRASH_STRIKE_LIMIT,
             )
             schedule_retry()
-        _eval(keepalive_js)
-        _eval(drain_js, on_probe_drained)
-        _eval(focus_js, on_focus_checked)
+        _eval(probe_js, on_probe_report)
         return True
 
     def on_load_changed(_view: Any, event: Any) -> None:
@@ -1687,8 +1792,11 @@ def run_kiosk_window(
         if name != 'finished':
             return
         _eval(diag_js)
+        if state.get('probe_scheduled'):
+            return
         try:
             glib.timeout_add_seconds(2, probe_tick)
+            state['probe_scheduled'] = True
         except Exception as exc:
             logger.warning('cannot schedule probe tick: %s', exc)
 
@@ -1812,13 +1920,23 @@ def run_kiosk_window(
         logger.error('cannot present the kiosk window: %s: %s', type(exc).__name__, exc)
         return EXIT_RUNTIME
 
+    render_flags = describe_render_flags(os.environ)
+    if os.environ.get('WEBKIT_DISABLE_COMPOSITING_MODE') not in (None, '', '0'):
+        logger.warning(
+            'accelerated compositing is disabled by WEBKIT_DISABLE_COMPOSITING_MODE=%s; '
+            'the kiosk will paint in software and input can lag',
+            os.environ.get('WEBKIT_DISABLE_COMPOSITING_MODE'),
+        )
     logger.info(
-        'kiosk window up: url=%s origin=%s fullscreen=%s sandbox=%s shortcuts_blocked=%d',
+        'kiosk window up: url=%s origin=%s fullscreen=%s sandbox=%s '
+        'shortcuts_blocked=%d hw_policy=%s render_env=[%s]',
         url,
         origin,
         fullscreen,
         'disabled' if disable_sandbox else 'enabled',
         len(combos),
+        hw_policy,
+        render_flags,
     )
     try:
         loop.run()

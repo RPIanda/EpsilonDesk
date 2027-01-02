@@ -64,7 +64,7 @@ ConditionFileIsExecutable=/usr/bin/labwc
 |---|---|---|---|
 | L1 `edesk.service`（Python 3.14 + aiohttp） | 70 MB | 90 MB | 见 2.2 |
 | L3 labwc 合成器 | 20 MB | 25 MB | 无扩展插件，kiosk 单一窗口 |
-| L3 WebKitGTK 渲染进程（面板页面） | 110 MB | 150 MB | 页面零框架零 CDN；`WEBKIT_DISABLE_COMPOSITING_MODE=1`（低内存板可开） |
+| L3 WebKitGTK 渲染进程（面板页面） | 110 MB | 150 MB | 页面零框架零 CDN；默认强制 GPU 合成（真 GPU 板上禁用合成会拖慢键盘回显）；低内存板用 drop-in 设 `WEBKIT_DISABLE_COMPOSITING_MODE=1` 才关闭 |
 | L3 WebKitGTK 网络/JS 辅助进程 ×2 | 60 MB | 80 MB | 沙箱子进程，随 renderer 生命周期 |
 | WiFi 看门狗 + nmcli 子进程 | 5 MB | 10 MB | 无常驻子进程；nmcli 按需 spawn、用完即回收 |
 | **合计** | **≈ 265 MB** | **≈ 355 MB** | 常态达标；峰值靠 2.3 的软/硬线兜底 |

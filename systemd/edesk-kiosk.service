@@ -17,8 +17,13 @@ Type=simple
 # Kiosk seat owned by the service user; labwc runs DRM/Wayland directly.
 Environment=XDG_RUNTIME_DIR=/run/edesk/seat
 Environment=PYTHONUNBUFFERED=1
-# Compositing off saves tens of MB of scanout/GPU buffers on small boards.
-Environment=WEBKIT_DISABLE_COMPOSITING_MODE=1
+# Force GPU compositing. Never set WEBKIT_DISABLE_COMPOSITING_MODE=1 here:
+# on a real GPU (Pi 400 v3d) it pushes every repaint onto the CPU and shows up
+# as keyboard echo lag. Under software GL the renderer falls back on its own
+# (prefer_cairo_under_software_gl). Low-memory boards can opt back in with a
+# drop-in: systemctl edit edesk-kiosk -> [Service]
+# Environment=WEBKIT_DISABLE_COMPOSITING_MODE=1
+Environment=WEBKIT_FORCE_COMPOSITING_MODE=1
 ExecStartPre=/bin/install -d -m 0700 -o edesk -g edesk /run/edesk/seat
 ExecStart=/usr/bin/python3 -m edesk.backends.renderer_webkitgtk --url http://127.0.0.1:8080
 WorkingDirectory=/var/lib/edesk
