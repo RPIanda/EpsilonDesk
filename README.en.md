@@ -94,7 +94,7 @@ The desktop can launch local TUI programs as windows, using the same terminal re
 | --- | --- |
 | Terminal | Built-in full terminal |
 | rig radio | Internet radio |
-| PNANA | Text editor |
+| PNANA | Text editor (optional newline patch, see below) |
 | Lazygit | Git client |
 | Yazi | File manager |
 | fzf | Fuzzy finder |
@@ -113,6 +113,28 @@ python3 scripts/install.py --without-tui # status and manual instructions only
 ```
 
 It selects `apt` / `dnf` / `pacman` / `zypper` on Linux and `winget` on Windows, and prints official acquisition instructions for programs without a packaged build; every step can be skipped. Once a command is on `PATH`, the corresponding application opens. Missing applications stay on the desktop and show an install notice when clicked, without affecting anything else.
+
+#### PNANA newline patch (optional)
+
+PNANA 0.0.7 has a display defect: after pressing Enter the new line is not drawn until something else refreshes the view, so Enter looks like it did nothing. The visible line count cache (the value the editor uses to decide how many lines to render) is invalidated only when code folding changes, so it keeps serving a stale count after the line count changes.
+
+The repository ships [patches/pnana-newline-0.0.7.patch](patches/pnana-newline-0.0.7.patch), which touches two files (`include/pnana/core/document.h`, `src/core/document.cpp`): the cache also records the line count and is dropped whenever that count changes. The patch is anchored to the 0.0.7 context, so re-check it against other versions.
+
+```bash
+sha256sum PNANA-0.0.7.tar.gz   # expected 57d6b1e381a06362d516bcc7bec9e98d9cdb5b068ec669b2d4aed8d5b7c24a55
+tar xzf PNANA-0.0.7.tar.gz && cd PNANA-0.0.7
+git apply --check -p1 ../patches/pnana-newline-0.0.7.patch && echo applies cleanly
+patch -p1 < ../patches/pnana-newline-0.0.7.patch
+git hash-object include/pnana/core/document.h src/core/document.cpp
+```
+
+After patching, those two hashes must be `286b4e0e1062276922551dd9b7bd278681fbb408` and `27167506ff79de36a933a33d0731e0d212cf3d1c` (before patching they are `2d29484ce18a0d285c02426a9cb561df4b3853ba` and `19002e65f5b8c7cb97a2f2f46b48c0d26141c4e8`). A mismatch means the sources or the patch differ from what was verified; stop before building.
+
+Building requires FTXUI (the terminal UI library) 6.1.6 or 6.1.9: the `apt` build 5.0.0 lacks the `ForceHandleCtrlC` symbol and upstream `main` has removed it, so neither compiles. The verified artifact (arm64) hashes to `e2ceab498ee16b4d70641e9abe5d5c2b1e7aba5ff7e366bc28ab167e56c76ddb`; another toolchain is not expected to reproduce it byte for byte.
+
+Ready-made device scripts: `scripts/x2_pnana_fix.sh` runs the whole pipeline remotely and idempotently (download, verify, patch, build, A/B check, back up and replace in place), and `scripts/x2_pnana_arm.sh` drives it from the local machine (wait for the device, push the script, follow the log, collect the artifact).
+
+The check is not eyeball-based: the program is attached to a pty (a real terminal window, emulated), fed a fixed input, and keywords are counted after stripping ANSI escape sequences (the colour and cursor control codes terminals use). Unpatched: `CHARLIE` appears 0 times, `SIX-foxtrot` 2 times. Patched: 1 and 3. The desktop was reinstalled and re-verified on real hardware with these numbers.
 
 ### System and network
 
@@ -266,6 +288,7 @@ web/desk/               zero-build frontend
   assets/               wallpapers, icons, fonts, theme packages
 
 scripts/                installer, dev server, TLS and asset generators, WSL launchers, static checks
+patches/                optional patches for upstream apps (PNANA newline fix)
 systemd/                systemd units and system account/directory configuration
 tests/                  Python unit tests and frontend .mjs tests
 docs/                   current design, specification and terminal evidence documents

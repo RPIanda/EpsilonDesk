@@ -1,0 +1,48 @@
+diff --git a/include/pnana/core/document.h b/include/pnana/core/document.h
+index 2d29484..286b4e0 100644
+--- a/include/pnana/core/document.h
++++ b/include/pnana/core/document.h
+@@ -265,8 +265,9 @@ class Document {
+     // 已折叠的行范围（存储起始行号）
+     std::set<int> folded_lines_;
+ 
+-    // 可见行数缓存（折叠变化时失效）
++    // 可见行数缓存（折叠变化或行数变化时失效）
+     mutable size_t visible_line_count_cache_ = 0;
++    mutable size_t visible_line_count_total_ = 0;
+     mutable bool visible_line_count_dirty_ = true;
+ 
+     // 辅助方法
+diff --git a/src/core/document.cpp b/src/core/document.cpp
+index 19002e6..2716750 100644
+--- a/src/core/document.cpp
++++ b/src/core/document.cpp
+@@ -1779,6 +1779,7 @@ bool Document::isContentSameAsOriginal() const {
+ // 折叠范围管理
+ void Document::setFoldingRanges(const std::vector<pnana::features::FoldingRange>& ranges) {
+     folding_ranges_ = ranges;
++    visible_line_count_dirty_ = true;
+     // 注意：不要在这里清理folded_lines_，因为setFolded方法会单独调用来设置折叠状态
+ }
+ 
+@@ -1857,17 +1858,18 @@ std::vector<size_t> Document::getVisibleLines(size_t start_line, size_t end_line
+ }
+ 
+ size_t Document::getVisibleLineCount() const {
+-    if (!visible_line_count_dirty_) {
++    const size_t total = lineCount();
++    if (!visible_line_count_dirty_ && visible_line_count_total_ == total) {
+         return visible_line_count_cache_;
+     }
+     size_t count = 0;
+-    size_t total = lineCount();
+     for (size_t line = 0; line < total; ++line) {
+         if (!isLineInFoldedRange(static_cast<int>(line))) {
+             ++count;
+         }
+     }
+     visible_line_count_cache_ = count;
++    visible_line_count_total_ = total;
+     visible_line_count_dirty_ = false;
+     return count;
+ }

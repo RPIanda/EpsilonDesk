@@ -94,7 +94,7 @@ EpsilonDesk（简称 **eDesk**；代码、配置与命令统一使用 `edesk`）
 | --- | --- |
 | Terminal | 内置完整终端 |
 | rig 电台 | 网络电台 |
-| PNANA | 文本编辑器 |
+| PNANA | 文本编辑器（可选换行补丁，见下） |
 | Lazygit | Git 版本管理 |
 | Yazi | 文件管理器 |
 | fzf | 模糊查找 |
@@ -113,6 +113,28 @@ python3 scripts/install.py --without-tui # 只看状态与手动安装指引
 ```
 
 脚本会按发行版选择 `apt` / `dnf` / `pacman` / `zypper`，Windows 使用 `winget`；没有现成包的程序给出官方获取方式，可随时跳过。装好后命令进入 `PATH`，对应应用即可打开；未安装的应用仍留在桌面，点开时显示安装提示，不影响其他功能。
+
+#### PNANA 的换行补丁（可选）
+
+PNANA 0.0.7 有一处显示缺陷：按回车新增行后，新行不会立刻画出来，看起来像"回车没反应"。原因是可见行数缓存（编辑器用来决定这一屏画多少行的缓存值）只在代码折叠变化时失效，行数变了仍旧复用旧值。
+
+仓库随包提供补丁 [patches/pnana-newline-0.0.7.patch](patches/pnana-newline-0.0.7.patch)，只改两个文件（`include/pnana/core/document.h`、`src/core/document.cpp`）：给缓存补一个行数指纹，行数一变就作废重算。补丁锚定 0.0.7 的上下文，换版本需重新核对。
+
+```bash
+sha256sum PNANA-0.0.7.tar.gz   # 期望 57d6b1e381a06362d516bcc7bec9e98d9cdb5b068ec669b2d4aed8d5b7c24a55
+tar xzf PNANA-0.0.7.tar.gz && cd PNANA-0.0.7
+git apply --check -p1 ../patches/pnana-newline-0.0.7.patch && echo 可干净套用
+patch -p1 < ../patches/pnana-newline-0.0.7.patch
+git hash-object include/pnana/core/document.h src/core/document.cpp
+```
+
+打完补丁，这两行输出的内容指纹应为 `286b4e0e1062276922551dd9b7bd278681fbb408` 与 `27167506ff79de36a933a33d0731e0d212cf3d1c`（打补丁之前分别是 `2d29484ce18a0d285c02426a9cb561df4b3853ba`、`19002e65f5b8c7cb97a2f2f46b48c0d26141c4e8`）。对不上说明源码版本或补丁内容有出入，先别往下构建。
+
+构建依赖 FTXUI（终端界面库）6.1.6 或 6.1.9：发行版 apt 里的 5.0.0 缺 `ForceHandleCtrlC` 这个符号，上游 main 又已把它删掉，两者都编不过。已验证产物（arm64）指纹为 `e2ceab498ee16b4d70641e9abe5d5c2b1e7aba5ff7e366bc28ab167e56c76ddb`，换工具链不保证逐字节相同，只作参考。
+
+设备侧的现成脚本：`scripts/x2_pnana_fix.sh` 是一条龙（远端幂等：下载、校验、打补丁、编译、A/B 验证、备份后原子覆盖），`scripts/x2_pnana_arm.sh` 在本机一侧配合（等上线、推脚本、追日志、取回产物）。
+
+验证不靠肉眼：把程序吊在 pty（伪终端，模拟真实终端窗口）上喂固定输入，剥掉 ANSI 转义序列（终端里的颜色与光标控制码）后数关键字出现次数。未打补丁时 `CHARLIE` 出现 0 次、`SIX-foxtrot` 出现 2 次；打上补丁后分别是 1 次和 3 次。桌面真机已按此换装并复验通过。
 
 ### 系统与网络
 
@@ -266,6 +288,7 @@ web/desk/               零构建前端
   assets/               壁纸、图标、字体、主题包
 
 scripts/                安装引导、开发服务、TLS 与素材生成、WSL 启动、静态检查
+patches/                上游应用的可选补丁（PNANA 换行修复）
 systemd/                systemd 单元与系统账号/目录配置
 tests/                  Python 单元测试与前端 .mjs 测试
 docs/                   现行设计、规格与终端取证文档
